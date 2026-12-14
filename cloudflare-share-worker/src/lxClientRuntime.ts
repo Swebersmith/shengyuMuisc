@@ -21,6 +21,8 @@ export const LX_CLIENT_JS = String.raw`
 
   var STORAGE_SOURCES = 'soundisle_lx_sources_v1';
   var STORAGE_ACTIVE = 'soundisle_lx_active_v1';
+  var STORAGE_CLOUD_TS = 'soundisle_lx_cloud_ts_v1';
+  var STORAGE_BACKUP_API = 'soundisle_backup_api_v1';
   var PLATFORM_LABELS = { wy: '网易云', tx: 'QQ音乐', kg: '酷狗', kw: '酷我', mg: '咪咕' };
   var QUALITY_RANK = { '128k': 128, '192k': 192, '320k': 320, 'flac': 740, 'flac24bit': 999, 'hires': 999, 'master': 999 };
   var QUALITY_LADDER = ['hires', 'flac24bit', 'flac', '320k', '192k', '128k'];
@@ -537,6 +539,156 @@ export const LX_CLIENT_JS = String.raw`
     }
   }
 
+  function getCloudSyncedTs() {
+    try { return Number(localStorage.getItem(STORAGE_CLOUD_TS) || '0') || 0; } catch (_) { return 0; }
+  }
+
+  function setCloudSyncedTs(ts) {
+    try { localStorage.setItem(STORAGE_CLOUD_TS, String(Number(ts) || 0)); } catch (_) {}
+  }
+
+  function getSavedBackupApi() {
+    try { return localStorage.getItem(STORAGE_BACKUP_API) || ''; } catch (_) { return ''; }
+  }
+
+  function setSavedBackupApi(u) {
+    try {
+      if (u) localStorage.setItem(STORAGE_BACKUP_API, String(u).trim());
+      else localStorage.removeItem(STORAGE_BACKUP_API);
+    } catch (_) {}
+  }
+
+  async function fetchCloudConfig() {
+    var resp = await fetch('/api/config/sources', { cache: 'no-store' });
+    var json = await resp.json();
+    if (!resp.ok || !json || !json.ok) {
+      throw new Error((json && json.error) || '读取云端 KV 配置失败');
+    }
+    return json;
+  }
+
+  function mergeCloudSources(cloudSources, forceReplaceCloud) {
+    var local = listSources();
+    var cloudMap = {};
+    var normalized = [];
+    for (var i = 0; i < cloudSources.length; i++) {
+      var c = cloudSources[i];
+      if (!c || !c.code) continue;
+      var rec = {
+        id: String(c.id || ('lx_c_' + i)),
+        name: String(c.name || '云端 LX 音源'),
+        description: String(c.description || ''),
+        version: String(c.version || '1.0.0'),
+        author: String(c.author || '未知作者'),
+        homepage: String(c.homepage || ''),
+        sourceUrl: String(c.sourceUrl || ''),
+        importedAt: Number(c.importedAt || Date.now()),
+        code: String(c.code),
+        fromCloud: true
+      };
+      cloudMap[rec.id] = true;
+      normalized.push(rec);
+    }
+    // Keep non-cloud user-only scripts unless forceReplaceCloud drops stale cloud copies
+    var keptLocal = local.filter(function (x) {
+      if (cloudMap[x.id]) return false;
+      if (forceReplaceCloud && x.fromCloud) return false;
+      // Deduplicate by identical sourceUrl or identical name+author
+      for (var j = 0; j < normalized.length; j++) {
+        if ((x.sourceUrl && normalized[j].sourceUrl === x.sourceUrl) ||
+            (x.name === normalized[j].name && x.author === normalized[j].author)) {
+          return false;
+        }
+      }
+      return true;
+    });
+    var merged = normalized.concat(keptLocal);
+    writeSources(merged);
+    return merged;
+  }
+
+  async function syncFromCloud(opts) {
+    opts = opts || {};
+    var cloud = await fetchCloudConfig();
+    if (cloud.backupApiUrl) {
+      setSavedBackupApi(cloud.backupApiUrl);
+    }
+    var cloudSources = Array.isArray(cloud.sources) ? cloud.sources : [];
+    var prevTs = getCloudSyncedTs();
+    var isNewer = Number(cloud.updatedAt || 0) > prevTs;
+    var localNow = listSources();
+    var shouldApply = Boolean(opts.force) || (cloudSources.length > 0 && (localNow.length === 0 || isNewer));
+
+    if (shouldApply && cloudSources.length > 0) {
+      var merged = mergeCloudSources(cloudSources, Boolean(opts.force || isNewer));
+      var targetActive = cloud.activeSourceId || (cloudSources[0] ? cloudSources[0].id : '');
+      if (opts.force || !getActiveId() || isNewer) {
+        setActiveId(targetActive);
+      }
+      if (cloud.updatedAt) setCloudSyncedTs(cloud.updatedAt);
+      var activeRec = null;
+      var curActId = getActiveId();
+      for (var i = 0; i < merged.length; i++) {
+        if (merged[i].id === curActId) { activeRec = merged[i]; break; }
+      }
+      return { synced: true, applied: true, cloud: cloud, activeRecord: activeRec };
+    }
+    return { synced: true, applied: false, cloud: cloud, activeRecord: null };
+  }
+
+  async function verifyAdminPassword(password) {
+    var resp = await fetch('/api/config/verify', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Admin-Password': String(password || '')
+      },
+      body: JSON.stringify({ password: String(password || '') })
+    });
+    var json = await resp.json();
+    if (!resp.ok || !json || !json.ok) {
+      throw new Error((json && json.error) || '管理密码校验失败');
+    }
+    return true;
+  }
+
+  async function pushToCloud(adminPassword, backupApiUrl) {
+    var list = listSources();
+    var payload = {
+      updatedBy: 'web',
+      activeSourceId: getActiveId(),
+      backupApiUrl: String(backupApiUrl || '').trim(),
+      sources: list.map(function (s) {
+        return {
+          id: s.id,
+          name: s.name,
+          description: s.description || '',
+          version: s.version || '1.0.0',
+          author: s.author || '未知作者',
+          homepage: s.homepage || '',
+          sourceUrl: s.sourceUrl || '',
+          importedAt: s.importedAt || Date.now(),
+          code: s.code
+        };
+      })
+    };
+    var resp = await fetch('/api/config/sources', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Admin-Password': String(adminPassword || '')
+      },
+      body: JSON.stringify(payload)
+    });
+    var json = await resp.json();
+    if (!resp.ok || !json || !json.ok) {
+      throw new Error((json && json.error) || '推送到云端 KV 失败');
+    }
+    if (json.updatedAt) setCloudSyncedTs(json.updatedAt);
+    if (json.backupApiUrl) setSavedBackupApi(json.backupApiUrl);
+    return json;
+  }
+
   window.SoundIsleLx = {
     platformLabel: platformLabel,
     listSources: listSources,
@@ -552,6 +704,11 @@ export const LX_CLIENT_JS = String.raw`
     resolveTrackAudio: resolveTrackAudio,
     wrapAudioUrlForPlayback: wrapAudioUrlForPlayback,
     testActiveSource: testActiveSource,
+    fetchCloudConfig: fetchCloudConfig,
+    syncFromCloud: syncFromCloud,
+    verifyAdminPassword: verifyAdminPassword,
+    pushToCloud: pushToCloud,
+    getSavedBackupApi: getSavedBackupApi,
     getStatus: function () { return currentStatus; },
     onStatus: function (fn) { if (typeof fn === 'function') listeners.push(fn); }
   };

@@ -11,6 +11,12 @@ import {
   HdsTabsController
 } from '@kit.UIDesignKit';
 import { apiEndpoint, DEFAULT_ENDPOINT, GdMusic, PAGE_SIZE } from '../music/GdMusic';
+import {
+  fetchCloudSourceConfig,
+  formatCloudSyncTime,
+  mergeCloudLxScripts,
+  pushCloudSourceConfig
+} from '../music/CloudSourceSync';
 import { Library } from '../music/Library';
 import { LxPlatformApi } from '../music/LxPlatformApi';
 import {
@@ -689,6 +695,14 @@ struct Index {
   @State private lxBusy: boolean = false;
   @State private lxTesting: boolean = false;
   @State private lxProbeResult: LxProbeResult = { ok: false, latencyMs: 0, detail: '', resolvedQuality: '' };
+  @State private cloudConfigUpdatedAt: number = 0;
+  @State private cloudAutoSync: boolean = true;
+  @State private cloudAdminPassword: string = '';
+  @State private cloudSyncBusy: boolean = false;
+  @State private cloudSyncStatusText: string = '';
+  @State private cloudRemoteCount: number = 0;
+  @State private cloudRemoteUpdatedAt: number = 0;
+  @State private cloudRemoteUpdatedBy: string = '';
   @State private lxSearchPlatform: string = 'wy';
   @State private lxResolvedBadge: string = '';
   @State private webSearchSource: string = 'netease';
@@ -883,6 +897,9 @@ struct Index {
       this.searchEngineMode = 2;
       this.searchHistory = data.searchHistory;
       this.themeMode = data.themeMode;
+      this.cloudConfigUpdatedAt = data.cloudConfigUpdatedAt;
+      this.cloudAutoSync = data.cloudAutoSync;
+      this.cloudAdminPassword = data.cloudAdminPassword;
       applyAppThemePreference(context, this.themeMode, this.systemIsDark);
       this.syncStatusBarForCurrentScreen(true);
       this.endpoint = data.endpoint;
@@ -918,6 +935,9 @@ struct Index {
     }
     this.syncDockMetrics(this.shellWidth);
     this.loadHomeCategory('featured', '3778678');
+    if (this.cloudAutoSync) {
+      this.syncCloudSourcesFromKv(false);
+    }
     this.loadHomeDiscoverPreviews();
     if (this.neteaseAccount) {
       this.importMode = ImportMode.Account;
@@ -2997,7 +3017,8 @@ struct Index {
   private store(message: string = ''): void {
     this.library.save(this.source, this.quality, this.endpoint, this.playlists, this.current,
       this.searchHistory, this.neteaseAccount, this.queue, this.webQuality, this.webAutoRelease,
-      this.webPrimaryEngine, this.activeLxSourceId, this.lxPrimaryEngine, this.themeMode).then(() => {
+      this.webPrimaryEngine, this.activeLxSourceId, this.lxPrimaryEngine, this.themeMode,
+      this.cloudConfigUpdatedAt, this.cloudAutoSync, this.cloudAdminPassword).then(() => {
       if (message) {
         this.toast(message);
       }
@@ -3176,6 +3197,122 @@ struct Index {
     this.lxScripts = [record, ...nextList];
     this.lxStore.save(this.lxScripts).catch(() => {});
     this.activateLxScript(record.id);
+  }
+
+  // ==================== CLOUD KV BIDIRECTIONAL SOURCE SYNC ====================
+
+  private async syncCloudSourcesFromKv(manual: boolean): Promise<void> {
+    if (this.cloudSyncBusy) {
+      return;
+    }
+    this.cloudSyncBusy = true;
+    if (manual) {
+      this.cloudSyncStatusText = '正在从 symusic.531741.xyz 拉取云端 KV 配置…';
+    }
+    try {
+      const snap = await fetchCloudSourceConfig(DEFAULT_SHARE_WEB_BASE);
+      if (!snap.ok) {
+        this.cloudSyncStatusText = snap.error || '读取云端 KV 配置失败';
+        if (manual) {
+          this.toast(this.cloudSyncStatusText);
+        }
+        return;
+      }
+      this.cloudRemoteCount = snap.sources.length;
+      this.cloudRemoteUpdatedAt = snap.updatedAt;
+      this.cloudRemoteUpdatedBy = snap.updatedBy;
+      const hasNewer = snap.updatedAt > this.cloudConfigUpdatedAt;
+      const shouldApplySources = manual || (snap.sources.length > 0 && (this.lxScripts.length === 0 || hasNewer));
+      let appliedSomething = false;
+
+      if (shouldApplySources && snap.sources.length > 0) {
+        const merged = mergeCloudLxScripts(this.lxScripts, snap.sources);
+        this.lxScripts = merged;
+        await this.lxStore.save(this.lxScripts).catch(() => {});
+        const targetId = snap.activeSourceId && merged.some((s) => s.id === snap.activeSourceId)
+          ? snap.activeSourceId
+          : (snap.sources[0]?.id || '');
+        if (targetId && (manual || !this.activeLxSourceId || hasNewer)) {
+          const alreadyMounted = this.activeLxSourceId.length > 0;
+          this.activeLxSourceId = targetId;
+          this.lxPrimaryEngine = true;
+          this.searchEngineMode = 2;
+          if (alreadyMounted && this.lxController) {
+            this.bootActiveLxScript();
+          }
+        }
+        appliedSomething = true;
+      }
+
+      if (snap.backupApiUrl && (manual || hasNewer)) {
+        const normalizedEp = apiEndpoint(snap.backupApiUrl);
+        if (normalizedEp && normalizedEp !== this.endpoint) {
+          this.endpoint = normalizedEp;
+          this.endpointDraft = normalizedEp;
+          this.api = new GdMusic(normalizedEp);
+          appliedSomething = true;
+        }
+      }
+
+      if (snap.updatedAt > 0 && (manual || appliedSomething || hasNewer)) {
+        this.cloudConfigUpdatedAt = snap.updatedAt;
+        this.store();
+      }
+
+      const originTag = snap.updatedBy === 'harmonyos' ? '鸿蒙端' : (snap.updatedBy === 'web' ? '网页版' : '云端');
+      const timeLabel = formatCloudSyncTime(snap.updatedAt);
+      if (snap.sources.length > 0) {
+        this.cloudSyncStatusText = '云端已存 ' + snap.sources.length + ' 个 LX 音源' +
+          (timeLabel ? (' · 更新于 ' + timeLabel + '（' + originTag + '）') : '');
+      } else {
+        this.cloudSyncStatusText = snap.adminReady
+          ? '云端 KV 已连接，暂无默认 LX 音源，站长可输入管理密码一键推送。'
+          : '云端 KV 已连接，尚未配置管理密码（SYNC_ADMIN_PASSWORD）。';
+      }
+      if (manual) {
+        this.toast(appliedSomething
+          ? ('已从云端 KV 同步 ' + snap.sources.length + ' 个音源与备用 API')
+          : (snap.sources.length === 0 ? '云端 KV 暂无已同步音源' : '本地已是最新云端配置'));
+      }
+    } finally {
+      this.cloudSyncBusy = false;
+    }
+  }
+
+  private async pushCloudSourcesToKv(): Promise<void> {
+    if (this.cloudSyncBusy) {
+      return;
+    }
+    const pwd = this.cloudAdminPassword.trim();
+    if (!pwd) {
+      this.toast('请先输入站长管理密码');
+      return;
+    }
+    this.cloudSyncBusy = true;
+    this.cloudSyncStatusText = '正在验证管理密码并推送到云端 KV…';
+    try {
+      const res = await pushCloudSourceConfig(
+        pwd,
+        this.lxScripts,
+        this.activeLxSourceId,
+        this.endpoint,
+        DEFAULT_SHARE_WEB_BASE
+      );
+      if (!res.ok) {
+        this.cloudSyncStatusText = res.error || '推送失败';
+        this.toast(this.cloudSyncStatusText);
+        return;
+      }
+      this.cloudConfigUpdatedAt = res.updatedAt;
+      this.cloudRemoteCount = res.count;
+      this.cloudRemoteUpdatedAt = res.updatedAt;
+      this.cloudRemoteUpdatedBy = 'harmonyos';
+      this.cloudSyncStatusText = '已推送 ' + res.count + ' 个 LX 音源与备用 API 到 KV · ' +
+        formatCloudSyncTime(res.updatedAt);
+      this.store('已同步到云端 KV，网页版与所有设备可自动拉取');
+    } finally {
+      this.cloudSyncBusy = false;
+    }
   }
 
   private async importLxFromLocalFile(): Promise<void> {
@@ -8578,6 +8715,107 @@ struct Index {
         .backgroundColor(this.t().surface)
         .borderRadius(RADIUS_CARD)
         .border({ width: 1, color: this.isLxPlaybackReady() ? this.t().accent : this.t().line });
+
+        // Card 1.5: Cloudflare KV Bidirectional Source Sync (Admin Push + Everyone Auto-Pull)
+        Column({ space: 11 }) {
+          Row({ space: 8 }) {
+            SymbolGlyph($r('sys.symbol.arrow_clockwise')).fontSize(17).fontColor([this.t().accent]);
+            Text('云端 KV 音源与 API 同步')
+              .fontSize(16)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(this.t().text)
+              .layoutWeight(1);
+            ActionPill({
+              label: this.cloudAutoSync ? '启动自动拉取：开' : '启动自动拉取：关',
+              selected: this.cloudAutoSync,
+              onTap: () => {
+                this.cloudAutoSync = !this.cloudAutoSync;
+                this.store(this.cloudAutoSync ? '已开启启动时自动拉取云端 KV 配置' : '已关闭启动自动拉取');
+              }
+            });
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Center);
+
+          Text(this.cloudSyncStatusText ||
+            (this.cloudConfigUpdatedAt > 0
+              ? ('最近同步：' + formatCloudSyncTime(this.cloudConfigUpdatedAt) + ' · 与网页版 symusic.531741.xyz 共用 KV')
+              : '连接 symusic.531741.xyz 的 Cloudflare KV，一处更新即可在鸿蒙端、网页版播放器与分享页同步生效。'))
+            .fontSize(12)
+            .lineHeight(18)
+            .fontColor(this.t().muted)
+            .width('100%');
+
+          Row({ space: 8 }) {
+            Button(this.cloudSyncBusy ? '同步中…' : '从云端 KV 拉取最新配置', {
+              type: ButtonType.Capsule,
+              stateEffect: false
+            })
+              .layoutWeight(1)
+              .height(38)
+              .fontSize(13)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(this.t().onAccent)
+              .backgroundColor(this.t().accent)
+              .enabled(!this.cloudSyncBusy)
+              .onClick(() => {
+                this.syncCloudSourcesFromKv(true);
+              });
+          }
+          .width('100%');
+
+          Divider().color(this.t().line);
+
+          Text('站长推送（需 Cloudflare Secret 管理密码）')
+            .fontSize(12)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(this.t().textSecondary)
+            .width('100%');
+
+          Row({ space: 8 }) {
+            TextInput({ text: this.cloudAdminPassword, placeholder: '输入站长管理密码' })
+              .layoutWeight(1)
+              .height(40)
+              .type(InputType.Password)
+              .fontSize(13)
+              .fontColor(this.t().text)
+              .placeholderColor(this.t().muted)
+              .caretColor(this.t().accent)
+              .backgroundColor(this.t().inputBg)
+              .borderRadius(12)
+              .onChange((val: string) => {
+                this.cloudAdminPassword = val;
+              });
+
+            Button(this.cloudSyncBusy ? '推送中…' : '推送到 KV', {
+              type: ButtonType.Capsule,
+              stateEffect: false
+            })
+              .height(40)
+              .padding({ left: 16, right: 16 })
+              .fontSize(13)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(this.t().text)
+              .backgroundColor(this.t().surfaceAlt)
+              .enabled(!this.cloudSyncBusy && this.cloudAdminPassword.trim().length > 0)
+              .onClick(() => {
+                this.pushCloudSourcesToKv();
+              });
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Center);
+
+          Text('推送后将同步当前已导入的 ' + this.lxScripts.length + ' 个 LX 音源、当前启用项及备用 API 地址，所有打开网页版和 App 的用户均可默认只读获取。')
+            .fontSize(11)
+            .lineHeight(16)
+            .fontColor(this.t().muted)
+            .width('100%');
+        }
+        .width('100%')
+        .padding(16)
+        .backgroundColor(this.t().surface)
+        .borderRadius(RADIUS_CARD)
+        .border(this.isDark ? { width: 0 } : { width: 0.7, color: this.t().line });
 
         // Card 2: Unified Preferred Quality & Web Fallback Power Control
         Column({ space: 12 }) {

@@ -61,6 +61,13 @@ import {
 import { renderLxSandboxHtml } from './lxSandboxHtml';
 import { renderWebPlayerHtml } from './webPlayerHtml';
 import { renderLandingHtml, renderSharePlayerHtml } from './sharePageHtml';
+import {
+  getEffectiveBackupApi,
+  handleGetCloudConfig,
+  handlePutCloudConfig,
+  handleVerifyCloudAdmin,
+  WorkerEnvWithSecret
+} from './configSync';
 
 function buildStatelessShareUrl(baseUrl: string, data: SharePayload): string {
   const p = normalizePlatform(data.platform);
@@ -201,7 +208,7 @@ async function handleAudioProxy(id: string, request: Request, env: Env): Promise
   if (!data) {
     return new Response('Share expired', { status: 404 });
   }
-  return streamAudioFromCandidates(data, request, env);
+  return streamAudioFromCandidates(data, request, env, () => getEffectiveBackupApi(env as WorkerEnvWithSecret));
 }
 
 async function renderVerifiedStatelessPage(
@@ -270,14 +277,30 @@ export default {
 
     // ==================== Health ====================
     if (url.pathname === '/api/health') {
+      const wEnv = env as WorkerEnvWithSecret;
       return jsonResponse({
         ok: true,
         service: 'shengyu-music-share',
         domain: baseUrl,
         kvEnabled: Boolean(env.SHARE_KV),
         backupAudioEnabled: Boolean(env.BACKUP_AUDIO_API),
-        webPlayerEnabled: true
+        webPlayerEnabled: true,
+        cloudSyncEnabled: Boolean(env.SHARE_KV),
+        cloudAdminConfigured: Boolean((wEnv.SYNC_ADMIN_PASSWORD || '').trim())
       });
+    }
+
+    // ==================== KV Cloud Music Source Config Sync ====================
+    if (url.pathname === '/api/config/sources' && request.method === 'GET') {
+      return handleGetCloudConfig(env as WorkerEnvWithSecret);
+    }
+
+    if (url.pathname === '/api/config/sources' && (request.method === 'PUT' || request.method === 'POST')) {
+      return handlePutCloudConfig(request, env as WorkerEnvWithSecret);
+    }
+
+    if (url.pathname === '/api/config/verify' && request.method === 'POST') {
+      return handleVerifyCloudAdmin(request, env as WorkerEnvWithSecret);
     }
 
     // ==================== Share Creation & Audio Update ====================
@@ -383,7 +406,7 @@ export default {
         durationMs: 0,
         createdAt: Date.now()
       };
-      return streamAudioFromCandidates(stub, request, env);
+      return streamAudioFromCandidates(stub, request, env, () => getEffectiveBackupApi(env as WorkerEnvWithSecret));
     }
 
     // ==================== Web LX Player & Isolated Sandbox ====================

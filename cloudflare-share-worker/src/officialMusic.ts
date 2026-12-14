@@ -842,9 +842,10 @@ export async function resolveBackupAudioUrl(
   platform: string,
   trackId: string,
   env: Env,
-  br: number = 320
+  br: number = 320,
+  backupApiOverride: string = ''
 ): Promise<string> {
-  const backupBase = (env.BACKUP_AUDIO_API || '').trim();
+  const backupBase = (backupApiOverride || env.BACKUP_AUDIO_API || '').trim();
   if (!backupBase || !isSafeExternalHttpUrl(backupBase)) return '';
   const sourceMap: Record<string, string> = {
     wy: 'netease',
@@ -969,7 +970,8 @@ export async function streamDirectAudioUrl(
 export async function streamAudioFromCandidates(
   data: SharePayload,
   request: Request,
-  env: Env
+  env: Env,
+  resolveEffectiveBackup?: () => Promise<string>
 ): Promise<Response> {
   const urlObj = new URL(request.url);
   const cacheControl = urlObj.searchParams.has('v') ? 'private, max-age=30' : 'public, max-age=180';
@@ -977,7 +979,8 @@ export async function streamAudioFromCandidates(
   let proxied = await streamDirectAudioUrl(data.audioUrl, data.platform, request, cacheControl);
   if (!proxied) {
     const canonicalId = (data.songmid || data.hash || data.copyrightId || data.songId || '').trim();
-    const freshUrl = await resolveBackupAudioUrl(data.platform, canonicalId, env);
+    const overrideBase = resolveEffectiveBackup ? await resolveEffectiveBackup() : '';
+    const freshUrl = await resolveBackupAudioUrl(data.platform, canonicalId, env, 320, overrideBase);
     proxied = await streamDirectAudioUrl(freshUrl, data.platform, request, cacheControl);
   }
 

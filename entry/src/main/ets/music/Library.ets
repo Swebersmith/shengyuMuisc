@@ -18,6 +18,9 @@ export interface LibraryData {
   activeLxSourceId: string;
   lxPrimaryEngine: boolean;
   themeMode: ThemePreference;
+  cloudConfigUpdatedAt: number;
+  cloudAutoSync: boolean;
+  cloudAdminPassword: string;
   searchHistory: string[];
   lastSong?: Song;
   source: string;
@@ -37,6 +40,9 @@ interface StoredPrefs {
   activeLxSourceId?: string;
   lxPrimaryEngine?: boolean;
   themeMode?: string;
+  cloudConfigUpdatedAt?: number;
+  cloudAutoSync?: boolean;
+  cloudAdminPassword?: string;
   endpoint?: string;
 }
 
@@ -104,6 +110,11 @@ export class Library {
       activeLxSourceId: typeof data.activeLxSourceId === 'string' ? data.activeLxSourceId : '',
       lxPrimaryEngine: true,
       themeMode: normalizeThemePreference(data.themeMode),
+      cloudConfigUpdatedAt: typeof data.cloudConfigUpdatedAt === 'number' && data.cloudConfigUpdatedAt > 0
+        ? data.cloudConfigUpdatedAt
+        : 0,
+      cloudAutoSync: data.cloudAutoSync !== false,
+      cloudAdminPassword: typeof data.cloudAdminPassword === 'string' ? data.cloudAdminPassword : '',
       searchHistory: Array.isArray(data.searchHistory)
         ? data.searchHistory.filter((item) => typeof item === 'string' && item.trim().length > 0).slice(0, 16)
         : [],
@@ -138,7 +149,8 @@ export class Library {
   save(source: string, quality: number, endpoint: string, playlists: NeteasePlaylist[],
     lastSong?: Song, searchHistory?: string[], neteaseAccount?: NeteaseAccount, lastQueue?: Song[],
     webQuality?: number, webAutoRelease?: boolean, webPrimaryEngine?: boolean,
-    activeLxSourceId?: string, lxPrimaryEngine?: boolean, themeMode?: ThemePreference): Promise<void> {
+    activeLxSourceId?: string, lxPrimaryEngine?: boolean, themeMode?: ThemePreference,
+    cloudConfigUpdatedAt?: number, cloudAutoSync?: boolean, cloudAdminPassword?: string): Promise<void> {
     // Favorites are no longer stored locally — they sync directly with the logged-in NetEase Liked Playlist.
     const prefsData: StoredPrefs = {
       neteaseAccount: neteaseAccount,
@@ -152,6 +164,9 @@ export class Library {
       activeLxSourceId: activeLxSourceId ?? '',
       lxPrimaryEngine: lxPrimaryEngine !== false,
       themeMode: themeMode ?? 'system',
+      cloudConfigUpdatedAt: cloudConfigUpdatedAt ?? 0,
+      cloudAutoSync: cloudAutoSync !== false,
+      cloudAdminPassword: cloudAdminPassword ?? '',
       endpoint: endpoint
     };
     const prefsSnapshot = JSON.stringify(prefsData);

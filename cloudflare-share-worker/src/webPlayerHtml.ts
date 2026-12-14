@@ -769,6 +769,20 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
         <div class="section-head"><span class="section-title">已保存的音源</span></div>
         <div class="src-list" id="savedSrcList"></div>
       </div>
+
+      <div class="status-card" style="gap:10px;">
+        <div class="status-top">
+          <div style="font-weight:800;font-size:13.5px;">云端 KV 默认音源与 API 同步</div>
+          <button class="btn-sm" id="pullCloudBtn" type="button">从 KV 拉取最新</button>
+        </div>
+        <div class="status-msg" id="cloudSyncInfo">正在读取云端 KV 配置…</div>
+        <input id="cloudBackupApiInput" class="field" type="url" placeholder="云端备用音频 API 地址（可选，与鸿蒙端共用）" />
+        <div style="display:flex;gap:8px;">
+          <input id="cloudAdminPwdInput" class="field" type="password" placeholder="站长管理密码（仅用于推送更新到 KV）" autocomplete="current-password" style="flex:1;" />
+          <button class="btn-sm primary" id="pushCloudBtn" type="button" style="border-radius:12px;padding:0 14px;white-space:nowrap;">推送到 KV</button>
+        </div>
+        <div class="status-msg" style="font-size:11.5px;">说明：站长使用管理密码推送后，所有打开网页版、分享页及鸿蒙端的设备均可默认只读加载该音源与备用 API 配置。</div>
+      </div>
     </div>
   </div>
 
@@ -853,6 +867,11 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
       var modalStatusTitle = document.getElementById('modalStatusTitle');
       var modalStatusMsg = document.getElementById('modalStatusMsg');
       var savedSrcList = document.getElementById('savedSrcList');
+      var cloudSyncInfo = document.getElementById('cloudSyncInfo');
+      var cloudBackupApiInput = document.getElementById('cloudBackupApiInput');
+      var cloudAdminPwdInput = document.getElementById('cloudAdminPwdInput');
+      var pullCloudBtn = document.getElementById('pullCloudBtn');
+      var pushCloudBtn = document.getElementById('pushCloudBtn');
       var shareModal = document.getElementById('shareModal');
       var shareLinkBox = document.getElementById('shareLinkBox');
       var openShareUrlBtn = document.getElementById('openShareUrlBtn');
@@ -1120,8 +1139,84 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
 
       function openLxModal() {
         renderSavedSources();
+        refreshCloudInfo();
         lxModal.classList.add('open');
       }
+
+      function fmtCloudTime(ts) {
+        if (!ts) return '';
+        try {
+          var d = new Date(ts);
+          return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + ' ' +
+            String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+        } catch (_) { return ''; }
+      }
+
+      async function refreshCloudInfo() {
+        try {
+          var c = await LX.fetchCloudConfig();
+          if (c.backupApiUrl && !cloudBackupApiInput.value.trim()) {
+            cloudBackupApiInput.value = c.backupApiUrl;
+          }
+          var cnt = Array.isArray(c.sources) ? c.sources.length : 0;
+          if (!c.adminReady) {
+            cloudSyncInfo.textContent = '当前云端有 ' + cnt + ' 个默认音源；尚未在 Cloudflare 设置管理密码（SYNC_ADMIN_PASSWORD），暂为只读。';
+          } else if (cnt > 0 || c.updatedAt) {
+            var fromText = c.updatedBy === 'harmonyos' ? '鸿蒙 App' : (c.updatedBy === 'web' ? '网页版' : 'API');
+            cloudSyncInfo.textContent = '云端已同步 ' + cnt + ' 个 LX 音源 · 最近更新：' + (fmtCloudTime(c.updatedAt) || '刚刚') + '（来自 ' + fromText + '）';
+          } else {
+            cloudSyncInfo.textContent = '云端 KV 已就绪，暂无默认音源；站长输入管理密码后可一键推送当前配置。';
+          }
+        } catch (e) {
+          cloudSyncInfo.textContent = '读取云端配置失败：' + ((e && e.message) || '');
+        }
+      }
+
+      pullCloudBtn.addEventListener('click', async function () {
+        pullCloudBtn.disabled = true;
+        pullCloudBtn.textContent = '拉取中…';
+        try {
+          var r = await LX.syncFromCloud({ force: true });
+          if (r.cloud && r.cloud.backupApiUrl) cloudBackupApiInput.value = r.cloud.backupApiUrl;
+          renderSavedSources();
+          await refreshCloudInfo();
+          if (r.activeRecord) {
+            var st = await LX.loadScript(r.activeRecord);
+            showToast(st.state === 'ready' ? '已从 KV 同步并启用：' + r.activeRecord.name : st.message);
+          } else if (r.cloud && Array.isArray(r.cloud.sources) && r.cloud.sources.length === 0) {
+            showToast('云端 KV 暂无已保存的 LX 音源');
+          } else {
+            showToast('已同步最新云端配置');
+          }
+        } catch (e) {
+          showToast((e && e.message) || '拉取云端配置失败');
+        } finally {
+          pullCloudBtn.disabled = false;
+          pullCloudBtn.textContent = '从 KV 拉取最新';
+        }
+      });
+
+      pushCloudBtn.addEventListener('click', async function () {
+        var pwd = cloudAdminPwdInput.value.trim();
+        if (!pwd) { showToast('请输入站长管理密码'); cloudAdminPwdInput.focus(); return; }
+        pushCloudBtn.disabled = true;
+        pushCloudBtn.textContent = '推送中…';
+        try {
+          var res = await LX.pushToCloud(pwd, cloudBackupApiInput.value.trim());
+          try { sessionStorage.setItem('soundisle_admin_pwd', pwd); } catch (_) {}
+          await refreshCloudInfo();
+          showToast('已推送 ' + res.count + ' 个音源与 API 配置到云端 KV！');
+        } catch (e) {
+          showToast((e && e.message) || '推送失败');
+        } finally {
+          pushCloudBtn.disabled = false;
+          pushCloudBtn.textContent = '推送到 KV';
+        }
+      });
+      try {
+        var savedSessionPwd = sessionStorage.getItem('soundisle_admin_pwd');
+        if (savedSessionPwd) cloudAdminPwdInput.value = savedSessionPwd;
+      } catch (_) {}
       document.getElementById('openLxBtn').addEventListener('click', openLxModal);
       document.getElementById('bannerImportBtn').addEventListener('click', openLxModal);
       document.getElementById('closeLxBtn').addEventListener('click', function () { lxModal.classList.remove('open'); });
@@ -1208,7 +1303,7 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
         showToast('已停用 LX 音源');
       });
 
-      // Auto-boot previously active LX source on page load
+      // Auto-boot active local LX source, then silently hydrate newer default config from KV
       (function bootActiveLx() {
         var list = LX.listSources();
         var actId = LX.getActiveId();
@@ -1218,6 +1313,13 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
         }
         if (found) LX.loadScript(found);
         else renderLxStatus(LX.getStatus());
+
+        LX.syncFromCloud({ force: false }).then(function (r) {
+          if (r && r.applied && r.activeRecord) {
+            renderSavedSources();
+            LX.loadScript(r.activeRecord);
+          }
+        }).catch(function () {});
       })();
 
       // ==================== Search History & Hot Search ====================

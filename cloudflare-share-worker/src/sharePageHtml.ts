@@ -948,6 +948,16 @@ export function renderSharePlayerHtml(
       recLxStatus.textContent = '';
       recManualStatus.textContent = '';
       repairModal.classList.add('open');
+      // Hydrate default cloud KV sources so even first-time visitors can 1-click repair expired shares!
+      LX.syncFromCloud({ force: false }).then((r) => {
+        if (r && r.applied) {
+          populateLxSelect();
+          if (r.activeRecord) {
+            recLxSelect.value = r.activeRecord.id;
+            recLxStatus.textContent = '已自动加载站点云端默认音源「' + r.activeRecord.name + '」';
+          }
+        }
+      }).catch(() => {});
     }
     document.getElementById('openRepairBtn').addEventListener('click', openRepairModal);
     document.getElementById('calloutRepairBtn').addEventListener('click', openRepairModal);

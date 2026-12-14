@@ -6,6 +6,10 @@
 
 ## 功能特性
 
+- **云端 KV 双向配置同步（站长配置 + 全员默认只读）**：
+  - 支持将 **LX Music 音源脚本列表**、**默认启用音源** 与 **备用音频 API 地址** 持久化存储在 `SHARE_KV`（键名 `config:music_sources_v1`）。
+  - 站长通过 Cloudflare Worker Secret `SYNC_ADMIN_PASSWORD` 鉴权（常量时间 SHA-256 校验，绝不落盘到 Git 仓库），可在 **网页版 `/player`** 或 **鸿蒙端「设置 → 云端 KV 音源与 API 同步」** 一键推送更新。
+  - 所有打开 `/player`、`/s/:id` 分享页（失效修复）或鸿蒙端 App 的设备均可公开只读自动拉取最新默认音源与备用 API 配置。
 - **网页版 LX 音源播放器（`/player`）**：
   - 支持通过 **在线 `.js` 链接**（自动将 GitHub `blob` 链接转换为 `raw` 直链）、**本地 `.js` 文件上传** 或 **粘贴源码** 导入 LX Music 自定义音源脚本；脚本仅保存在浏览器本地 `localStorage` 中，并在同源隔离沙箱 `/lx-sandbox` 内运行。
   - 内置 **网易云音乐、QQ音乐、酷狗、酷我、咪咕** 官方实时搜索、热搜榜与双语同步歌词。
@@ -54,6 +58,8 @@ npm run deploy
 - `GET /m/:platform/:id`：零查询参数官方校验无状态分享页。
 
 ### API 接口
+- `GET /api/config/sources`：公开只读获取 KV 中同步的默认 LX 音源列表与备用 API 地址。
+- `PUT /api/config/sources` / `POST /api/config/verify`：站长管理密码鉴权（`X-Admin-Password` 对比 Secret `SYNC_ADMIN_PASSWORD`）后写入或校验云端 KV 音源与 API 配置。
 - `GET /api/health`：健康检查与 KV / 能力状态。
 - `POST /api/share`：创建官方校验的分享记录并返回 `{ ok, id, shareUrl, mode }`。
 - `POST /api/share/:id/audio`：校验真实音频流并仅更新已有 `/s/:id` 记录的 `audioUrl`（与白名单音质标签）。
