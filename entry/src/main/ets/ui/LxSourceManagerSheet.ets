@@ -7,22 +7,12 @@ import {
   LxSourcePlatformInfo
 } from '../music/LxSourceEngine';
 import { lxQualityDisplayLabel, sourceLabel } from '../music/Songs';
+import { getAppTheme, ThemePalette } from './AppTheme';
 import { RADIUS_CARD, RADIUS_PILL, RADIUS_SHEET } from './HdsModifiers';
-
-const SHEET_BG = '#F4161E1A';
-const CARD_BG = '#1F2B25';
-const CARD_ACTIVE_BG = '#22362B';
-const INPUT_BG = '#111815';
-const LINE = '#2A3A32';
-const TEXT = '#F1F7F3';
-const MUTED = '#9FB0A6';
-const MINT = '#A9EFAD';
-const DARK = '#0E1F15';
-const WARN = '#FFD2A9';
-const ERR = '#FF9C9C';
 
 @Component
 export struct LxSourceManagerSheet {
+  @StorageProp('isDarkTheme') private isDark: boolean = true;
   @Prop scripts: LxScriptRecord[] = [];
   @Prop activeScriptId: string = '';
   @Prop runtimeStatus: LxRuntimeStatus = emptyLxRuntimeStatus();
@@ -48,6 +38,10 @@ export struct LxSourceManagerSheet {
   onTestActive: () => void = () => {};
   onOpenExternalUrl: (targetUrl: string) => void = () => {};
 
+  private t(): ThemePalette {
+    return getAppTheme(this.isDark);
+  }
+
   private bestQualityOf(platforms: LxSourcePlatformInfo[]): string {
     const order = ['flac24bit', 'hires', 'master', 'flac', '320k', '128k'];
     for (const q of order) {
@@ -62,15 +56,15 @@ export struct LxSourceManagerSheet {
 
   private statusColor(): string {
     if (this.runtimeStatus.state === 'ready') {
-      return MINT;
+      return this.t().accent;
     }
     if (this.runtimeStatus.state === 'error') {
-      return ERR;
+      return this.t().errorText;
     }
     if (this.runtimeStatus.state === 'loading') {
-      return WARN;
+      return this.t().warnText;
     }
-    return MUTED;
+    return this.t().muted;
   }
 
   private statusBadgeText(): string {
@@ -91,12 +85,12 @@ export struct LxSourceManagerSheet {
     Text(label)
       .fontSize(12)
       .fontWeight(this.importTab === idx ? FontWeight.Bold : FontWeight.Medium)
-      .fontColor(this.importTab === idx ? DARK : MUTED)
+      .fontColor(this.importTab === idx ? this.t().onAccent : this.t().muted)
       .layoutWeight(1)
       .height(32)
       .textAlign(TextAlign.Center)
       .borderRadius(16)
-      .backgroundColor(this.importTab === idx ? MINT : 'transparent')
+      .backgroundColor(this.importTab === idx ? this.t().accent : 'transparent')
       .onClick(() => {
         this.importTab = idx;
       });
@@ -107,41 +101,41 @@ export struct LxSourceManagerSheet {
       Column()
         .width('100%')
         .height('100%')
-        .backgroundColor('#7A050907')
+        .backgroundColor(this.t().scrim)
         .onClick(() => this.onClose());
 
       Column({ space: 14 }) {
         // Header
         Row({ space: 10 }) {
           Row() {
-            SymbolGlyph($r('sys.symbol.music_note_list')).fontSize(18).fontColor([MINT]);
+            SymbolGlyph($r('sys.symbol.music_note_list')).fontSize(18).fontColor([this.t().accent]);
           }
           .width(34)
           .height(34)
           .borderRadius(12)
           .justifyContent(FlexAlign.Center)
-          .backgroundColor('#203A2D');
+          .backgroundColor(this.t().accentSoftBg);
 
           Column({ space: 2 }) {
             Text('LX Music 自定义音源')
               .fontSize(19)
               .fontWeight(FontWeight.Bold)
-              .fontColor(TEXT);
+              .fontColor(this.t().text);
             Text('兼容洛雪音乐标准 .js 音源 · 支持五大平台原生无损播放')
               .fontSize(11)
-              .fontColor(MUTED);
+              .fontColor(this.t().muted);
           }
           .alignItems(HorizontalAlign.Start)
           .layoutWeight(1);
 
           Row() {
-            SymbolGlyph($r('sys.symbol.xmark')).fontSize(15).fontColor(['#D8E2DC']);
+            SymbolGlyph($r('sys.symbol.xmark')).fontSize(15).fontColor([this.t().text]);
           }
           .width(34)
           .height(34)
           .borderRadius(17)
           .justifyContent(FlexAlign.Center)
-          .backgroundColor('#24FFFFFF')
+          .backgroundColor(this.t().closeBtnBg)
           .accessibilityText('关闭 LX 音源管理')
           .onClick(() => this.onClose());
         }
@@ -156,7 +150,7 @@ export struct LxSourceManagerSheet {
                 Text('当前运行状态')
                   .fontSize(14)
                   .fontWeight(FontWeight.Bold)
-                  .fontColor(TEXT)
+                  .fontColor(this.t().text)
                   .layoutWeight(1);
                 Text(this.statusBadgeText())
                   .fontSize(11)
@@ -164,7 +158,7 @@ export struct LxSourceManagerSheet {
                   .fontColor(this.statusColor())
                   .padding({ left: 9, right: 9, top: 3, bottom: 3 })
                   .borderRadius(10)
-                  .backgroundColor('#182420');
+                  .backgroundColor(this.t().surfaceInset);
               }
               .width('100%')
               .alignItems(VerticalAlign.Center);
@@ -172,7 +166,7 @@ export struct LxSourceManagerSheet {
               Text(this.runtimeStatus.message || '尚未启用任何 LX Music 音源脚本')
                 .fontSize(12)
                 .lineHeight(18)
-                .fontColor(this.runtimeStatus.state === 'error' ? ERR : MUTED)
+                .fontColor(this.runtimeStatus.state === 'error' ? this.t().errorText : this.t().muted)
                 .width('100%');
 
               if (this.runtimeStatus.platforms.length > 0) {
@@ -181,10 +175,10 @@ export struct LxSourceManagerSheet {
                     Text(sourceLabel(plat.key) + (plat.qualitys.length > 0
                       ? ' · ' + lxQualityDisplayLabel(plat.qualitys[plat.qualitys.length - 1]) : ''))
                       .fontSize(11)
-                      .fontColor(MINT)
+                      .fontColor(this.t().accent)
                       .padding({ left: 8, right: 8, top: 4, bottom: 4 })
                       .borderRadius(8)
-                      .backgroundColor('#1C3629')
+                      .backgroundColor(this.t().accentSoftBg)
                       .margin({ right: 6, bottom: 6 });
                   }, (plat: LxSourcePlatformInfo) => 'rt:' + plat.key);
                 }
@@ -196,18 +190,18 @@ export struct LxSourceManagerSheet {
                   Text('音源更新提示')
                     .fontSize(12)
                     .fontWeight(FontWeight.Bold)
-                    .fontColor(WARN);
+                    .fontColor(this.t().warnText);
                   Text(this.runtimeStatus.updateLog)
                     .fontSize(11)
                     .lineHeight(16)
-                    .fontColor('#E4DFD4')
+                    .fontColor(this.t().textSecondary)
                     .maxLines(4)
                     .textOverflow({ overflow: TextOverflow.Ellipsis });
                   if (this.runtimeStatus.updateUrl) {
                     Text('前往查看更新 ›')
                       .fontSize(12)
                       .fontWeight(FontWeight.Medium)
-                      .fontColor(MINT)
+                      .fontColor(this.t().accent)
                       .onClick(() => this.onOpenExternalUrl(this.runtimeStatus.updateUrl));
                   }
                 }
@@ -215,7 +209,7 @@ export struct LxSourceManagerSheet {
                 .alignItems(HorizontalAlign.Start)
                 .padding(10)
                 .borderRadius(10)
-                .backgroundColor('#29241B');
+                .backgroundColor(this.isDark ? '#29241B' : '#FFF4E4');
               }
 
               if (this.activeScriptId) {
@@ -225,8 +219,8 @@ export struct LxSourceManagerSheet {
                     .height(36)
                     .fontSize(12)
                     .fontWeight(FontWeight.Medium)
-                    .fontColor(DARK)
-                    .backgroundColor(MINT)
+                    .fontColor(this.t().onAccent)
+                    .backgroundColor(this.t().accent)
                     .enabled(!this.testing && this.runtimeStatus.state === 'ready')
                     .onClick(() => this.onTestActive());
 
@@ -234,8 +228,8 @@ export struct LxSourceManagerSheet {
                     .height(36)
                     .padding({ left: 14, right: 14 })
                     .fontSize(12)
-                    .fontColor(TEXT)
-                    .backgroundColor('#2B3A33')
+                    .fontColor(this.t().text)
+                    .backgroundColor(this.t().surfaceAlt)
                     .onClick(() => this.onReloadActive());
                 }
                 .width('100%');
@@ -243,7 +237,7 @@ export struct LxSourceManagerSheet {
                 if (this.probeResult.detail) {
                   Text((this.probeResult.ok ? '✓ ' : '✗ ') + this.probeResult.detail)
                     .fontSize(12)
-                    .fontColor(this.probeResult.ok ? MINT : ERR)
+                    .fontColor(this.probeResult.ok ? this.t().accent : this.t().errorText)
                     .width('100%');
                 }
               }
@@ -251,14 +245,14 @@ export struct LxSourceManagerSheet {
             .width('100%')
             .padding(14)
             .borderRadius(RADIUS_CARD)
-            .backgroundColor(CARD_BG);
+            .backgroundColor(this.t().cardBg);
 
             // Card 2: 3-Way Import Panel
             Column({ space: 12 }) {
               Text('导入新的 LX 音源')
                 .fontSize(15)
                 .fontWeight(FontWeight.Bold)
-                .fontColor(TEXT)
+                .fontColor(this.t().text)
                 .width('100%');
 
               Row({ space: 4 }) {
@@ -269,7 +263,7 @@ export struct LxSourceManagerSheet {
               .width('100%')
               .padding(3)
               .borderRadius(RADIUS_PILL)
-              .backgroundColor(INPUT_BG);
+              .backgroundColor(this.t().inputBg);
 
               if (this.importTab === 0) {
                 Column({ space: 8 }) {
@@ -278,14 +272,14 @@ export struct LxSourceManagerSheet {
                     .height(42)
                     .fontSize(14)
                     .fontWeight(FontWeight.Bold)
-                    .fontColor(DARK)
-                    .backgroundColor(MINT)
+                    .fontColor(this.t().onAccent)
+                    .backgroundColor(this.t().accent)
                     .enabled(!this.busy)
                     .onClick(() => this.onPickLocalFile());
                   Text('支持从浏览器、微信、QQ 或网盘下载到本机的标准 LX Music 自定义音源脚本（.js / .txt）。')
                     .fontSize(11)
                     .lineHeight(17)
-                    .fontColor(MUTED)
+                    .fontColor(this.t().muted)
                     .width('100%');
                 }
                 .width('100%');
@@ -296,10 +290,10 @@ export struct LxSourceManagerSheet {
                     .height(42)
                     .type(InputType.URL)
                     .fontSize(13)
-                    .fontColor(TEXT)
-                    .placeholderColor(MUTED)
-                    .caretColor(MINT)
-                    .backgroundColor(INPUT_BG)
+                    .fontColor(this.t().text)
+                    .placeholderColor(this.t().muted)
+                    .caretColor(this.t().accent)
+                    .backgroundColor(this.t().inputBg)
                     .borderRadius(12)
                     .onChange((val: string) => {
                       this.urlDraft = val;
@@ -310,8 +304,8 @@ export struct LxSourceManagerSheet {
                     .height(40)
                     .fontSize(13)
                     .fontWeight(FontWeight.Bold)
-                    .fontColor(DARK)
-                    .backgroundColor(MINT)
+                    .fontColor(this.t().onAccent)
+                    .backgroundColor(this.t().accent)
                     .enabled(!this.busy && this.urlDraft.trim().length > 8)
                     .onClick(() => {
                       const target = this.urlDraft.trim();
@@ -328,10 +322,10 @@ export struct LxSourceManagerSheet {
                     .width('100%')
                     .height(38)
                     .fontSize(12)
-                    .fontColor(TEXT)
-                    .placeholderColor(MUTED)
-                    .caretColor(MINT)
-                    .backgroundColor(INPUT_BG)
+                    .fontColor(this.t().text)
+                    .placeholderColor(this.t().muted)
+                    .caretColor(this.t().accent)
+                    .backgroundColor(this.t().inputBg)
                     .borderRadius(10)
                     .onChange((val: string) => {
                       this.nameDraft = val;
@@ -341,10 +335,10 @@ export struct LxSourceManagerSheet {
                     .width('100%')
                     .height(110)
                     .fontSize(11)
-                    .fontColor(TEXT)
-                    .placeholderColor(MUTED)
-                    .caretColor(MINT)
-                    .backgroundColor(INPUT_BG)
+                    .fontColor(this.t().text)
+                    .placeholderColor(this.t().muted)
+                    .caretColor(this.t().accent)
+                    .backgroundColor(this.t().inputBg)
                     .borderRadius(10)
                     .onChange((val: string) => {
                       this.codeDraft = val;
@@ -355,8 +349,8 @@ export struct LxSourceManagerSheet {
                     .height(40)
                     .fontSize(13)
                     .fontWeight(FontWeight.Bold)
-                    .fontColor(DARK)
-                    .backgroundColor(MINT)
+                    .fontColor(this.t().onAccent)
+                    .backgroundColor(this.t().accent)
                     .enabled(!this.busy && this.codeDraft.trim().length > 20)
                     .onClick(() => {
                       const code = this.codeDraft.trim();
@@ -373,7 +367,7 @@ export struct LxSourceManagerSheet {
             .width('100%')
             .padding(14)
             .borderRadius(RADIUS_CARD)
-            .backgroundColor(CARD_BG);
+            .backgroundColor(this.t().cardBg);
 
             // Card 3: Installed LX Sources List
             Column({ space: 10 }) {
@@ -381,12 +375,12 @@ export struct LxSourceManagerSheet {
                 Text('已导入音源 (' + this.scripts.length + ')')
                   .fontSize(15)
                   .fontWeight(FontWeight.Bold)
-                  .fontColor(TEXT)
+                  .fontColor(this.t().text)
                   .layoutWeight(1);
                 if (this.activeScriptId) {
                   Text('停用全部')
                     .fontSize(12)
-                    .fontColor(MUTED)
+                    .fontColor(this.t().muted)
                     .onClick(() => this.onDeactivateScript());
                 }
               }
@@ -398,17 +392,17 @@ export struct LxSourceManagerSheet {
                   Text('暂未导入 LX Music 音源脚本')
                     .fontSize(14)
                     .fontWeight(FontWeight.Medium)
-                    .fontColor(TEXT);
+                    .fontColor(this.t().text);
                   Text('导入任意洛雪音乐自定义源（.js）后，可直接在声屿内搜索并原生播放网易云、QQ音乐、酷狗、酷我、咪咕五大平台高品质/无损音乐，并自动为网易云歌单提供智能换源解析。')
                     .fontSize(12)
                     .lineHeight(18)
-                    .fontColor(MUTED)
+                    .fontColor(this.t().muted)
                     .textAlign(TextAlign.Center);
                 }
                 .width('100%')
                 .padding({ top: 18, bottom: 18, left: 10, right: 10 })
                 .borderRadius(14)
-                .backgroundColor('#16201B');
+                .backgroundColor(this.t().surfaceInset);
               } else {
                 ForEach(this.scripts, (item: LxScriptRecord) => {
                   Column({ space: 8 }) {
@@ -418,19 +412,19 @@ export struct LxSourceManagerSheet {
                           Text(item.name)
                             .fontSize(15)
                             .fontWeight(FontWeight.Bold)
-                            .fontColor(TEXT)
+                            .fontColor(this.t().text)
                             .maxLines(1)
                             .textOverflow({ overflow: TextOverflow.Ellipsis });
                           Text('v' + item.version)
                             .fontSize(10)
-                            .fontColor(MINT)
+                            .fontColor(this.t().accent)
                             .padding({ left: 6, right: 6, top: 2, bottom: 2 })
                             .borderRadius(6)
-                            .backgroundColor('#1B3327');
+                            .backgroundColor(this.t().accentSoftBg);
                         }
                         Text('作者：' + item.author + (item.sourceUrl ? ' · 在线导入' : ' · 本地导入'))
                           .fontSize(11)
-                          .fontColor(MUTED)
+                          .fontColor(this.t().muted)
                           .maxLines(1)
                           .textOverflow({ overflow: TextOverflow.Ellipsis });
                       }
@@ -442,8 +436,8 @@ export struct LxSourceManagerSheet {
                         .padding({ left: 14, right: 14 })
                         .fontSize(12)
                         .fontWeight(FontWeight.Bold)
-                        .fontColor(item.id === this.activeScriptId ? DARK : TEXT)
-                        .backgroundColor(item.id === this.activeScriptId ? MINT : '#2C3B34')
+                        .fontColor(item.id === this.activeScriptId ? this.t().onAccent : this.t().text)
+                        .backgroundColor(item.id === this.activeScriptId ? this.t().accent : this.t().surfaceAlt)
                         .onClick(() => {
                           if (item.id === this.activeScriptId) {
                             this.onDeactivateScript();
@@ -459,7 +453,7 @@ export struct LxSourceManagerSheet {
                       Text(item.description)
                         .fontSize(12)
                         .lineHeight(17)
-                        .fontColor('#B8C6BE')
+                        .fontColor(this.t().textSecondary)
                         .maxLines(2)
                         .textOverflow({ overflow: TextOverflow.Ellipsis })
                         .width('100%');
@@ -470,24 +464,24 @@ export struct LxSourceManagerSheet {
                         this.bestQualityOf(this.runtimeStatus.platforms)) {
                         Text('最高 ' + this.bestQualityOf(this.runtimeStatus.platforms))
                           .fontSize(11)
-                          .fontColor(MINT);
+                          .fontColor(this.t().accent);
                       }
                       Blank();
                       if (item.sourceUrl) {
                         Text('检查更新')
                           .fontSize(12)
-                          .fontColor('#9EE8E5')
+                          .fontColor(this.t().qqAccent)
                           .onClick(() => this.onRefreshFromUrl(item));
                       }
                       if (item.homepage && /^https?:\/\//i.test(item.homepage)) {
                         Text('主页')
                           .fontSize(12)
-                          .fontColor(MUTED)
+                          .fontColor(this.t().muted)
                           .onClick(() => this.onOpenExternalUrl(item.homepage));
                       }
                       Text('删除')
                         .fontSize(12)
-                        .fontColor(ERR)
+                        .fontColor(this.t().errorText)
                         .onClick(() => this.onDeleteScript(item.id));
                     }
                     .width('100%')
@@ -496,10 +490,12 @@ export struct LxSourceManagerSheet {
                   .width('100%')
                   .padding(13)
                   .borderRadius(14)
-                  .backgroundColor(item.id === this.activeScriptId ? CARD_ACTIVE_BG : '#1A2420')
+                  .backgroundColor(item.id === this.activeScriptId
+                    ? (this.isDark ? '#22362B' : '#E7F6EC')
+                    : this.t().surface)
                   .border({
-                    width: item.id === this.activeScriptId ? 1 : 0.5,
-                    color: item.id === this.activeScriptId ? '#55A9EFAD' : LINE
+                    width: item.id === this.activeScriptId ? 1 : 0.6,
+                    color: item.id === this.activeScriptId ? this.t().accent : this.t().line
                   });
                 }, (item: LxScriptRecord) => item.id);
               }
@@ -507,7 +503,7 @@ export struct LxSourceManagerSheet {
             .width('100%')
             .padding(14)
             .borderRadius(RADIUS_CARD)
-            .backgroundColor(CARD_BG);
+            .backgroundColor(this.t().cardBg);
           }
           .width('100%')
           .padding({ bottom: 12 });
@@ -521,7 +517,7 @@ export struct LxSourceManagerSheet {
       .height('88%')
       .padding({ left: 16, right: 16, top: 18, bottom: Math.max(16, this.navIndicatorHeight + 8) })
       .borderRadius({ topLeft: RADIUS_SHEET, topRight: RADIUS_SHEET, bottomLeft: 0, bottomRight: 0 })
-      .backgroundColor(SHEET_BG)
+      .backgroundColor(this.t().sheetBg)
       .clip(true)
       .transition(
         TransitionEffect.asymmetric(

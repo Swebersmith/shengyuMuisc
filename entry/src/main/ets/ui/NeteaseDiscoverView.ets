@@ -10,16 +10,9 @@ import {
   QqTagItem,
   resizeNeteaseCover
 } from '../music/Songs';
+import { getAppTheme, ThemePalette } from './AppTheme';
 import { RADIUS_CARD, RADIUS_COVER, RADIUS_PILL } from './HdsModifiers';
 
-const BG = '#0E1411';
-const SURFACE = '#18221D';
-const SURFACE_ALT = '#213028';
-const TEXT = '#F1F7F3';
-const MUTED = '#9FB0A6';
-const MINT = '#A9EFAD';
-const QQ_ACCENT = '#9EE8E5';
-const DARK = '#0E1F15';
 const PRIMARY_BAR_HEIGHT = 52;
 const SUB_TAB_HEIGHT = 40;
 
@@ -58,10 +51,11 @@ const FEATURED_CHART_COLORS: Array<[string, string]> = [
 
 @Component
 struct StyleTagChip {
+  @StorageProp('isDarkTheme') private isDark: boolean = true;
   @Prop label: string = '';
   @Prop selected: boolean = false;
   @Prop compact: boolean = false;
-  @Prop accentColor: string = MINT;
+  @Prop accentColor: string = '#A9EFAD';
   onTap: () => void = () => {};
 
   build() {
@@ -69,12 +63,14 @@ struct StyleTagChip {
       Text(this.label)
         .fontSize(this.compact ? 12 : 13)
         .fontWeight(this.selected ? FontWeight.Bold : FontWeight.Medium)
-        .fontColor(this.selected ? DARK : TEXT);
+        .fontColor(this.selected ? getAppTheme(this.isDark).onAccent : getAppTheme(this.isDark).text);
     }
     .height(this.compact ? 28 : 34)
     .padding({ left: this.compact ? 11 : 14, right: this.compact ? 11 : 14 })
     .borderRadius(RADIUS_PILL)
-    .backgroundColor(this.selected ? this.accentColor : (this.compact ? SURFACE_ALT : SURFACE))
+    .backgroundColor(this.selected
+      ? this.accentColor
+      : (this.compact ? getAppTheme(this.isDark).surfaceAlt : getAppTheme(this.isDark).surface))
     .animation({ duration: 150, curve: Curve.EaseOut })
     .onClick(() => this.onTap());
   }
@@ -82,6 +78,7 @@ struct StyleTagChip {
 
 @Component
 export struct NeteaseDiscoverView {
+  @StorageProp('isDarkTheme') private isDark: boolean = true;
   @Prop statusBarHeight: number = 36;
   @Prop bottomReserve: number = 96;
 
@@ -133,12 +130,16 @@ export struct NeteaseDiscoverView {
   onLoadMoreQq: () => void = () => {};
   onOpenPlaylist: (id: string, name: string, coverUrl: string, event?: ClickEvent) => void = () => {};
 
+  private t(): ThemePalette {
+    return getAppTheme(this.isDark);
+  }
+
   private topSafeHeight(): number {
     return this.statusBarHeight + PRIMARY_BAR_HEIGHT + SUB_TAB_HEIGHT;
   }
 
   private activeAccent(): string {
-    return this.platform === 1 ? QQ_ACCENT : MINT;
+    return this.platform === 1 ? this.t().qqAccent : this.t().accent;
   }
 
   private officialWyCharts(): NeteaseChartItem[] {
@@ -196,14 +197,14 @@ export struct NeteaseDiscoverView {
       Text(label)
         .fontSize(13)
         .fontWeight(this.platform === index ? FontWeight.Bold : FontWeight.Medium)
-        .fontColor(this.platform === index ? DARK : '#D6E2DB')
+        .fontColor(this.platform === index ? this.t().onAccent : this.t().textSecondary)
         .maxLines(1);
     }
     .height(32)
     .padding({ left: 18, right: 18 })
     .borderRadius(16)
     .justifyContent(FlexAlign.Center)
-    .backgroundColor(this.platform === index ? (index === 1 ? QQ_ACCENT : MINT) : 'transparent')
+    .backgroundColor(this.platform === index ? (index === 1 ? this.t().qqAccent : this.t().accent) : 'transparent')
     .onClick(() => {
       if (this.platform === index) {
         return;
@@ -221,7 +222,7 @@ export struct NeteaseDiscoverView {
       Text(label)
         .fontSize(this.subTab === index ? 16 : 14)
         .fontWeight(this.subTab === index ? FontWeight.Bold : FontWeight.Medium)
-        .fontColor(this.subTab === index ? TEXT : MUTED);
+        .fontColor(this.subTab === index ? this.t().text : this.t().muted);
       Row()
         .width(this.subTab === index ? 22 : 0)
         .height(3)
@@ -253,23 +254,22 @@ export struct NeteaseDiscoverView {
         .height(this.topSafeHeight() + 22)
         .linearGradient({
           angle: 180,
-          colors: [['#C80E1411', 0], ['#880E1411', 0.52], ['#220E1411', 0.82], ['#000E1411', 1]]
+          colors: [[this.t().headerGrad0, 0], [this.t().headerGrad1, 0.52], [this.t().headerGrad2, 0.82], [this.t().headerGrad3, 1]]
         })
         .opacity(Math.max(0.72, this.headerBlur))
         .hitTestBehavior(HitTestMode.None);
 
       Column() {
-        // Row 1: Back | Centered [网易云 | QQ音乐] | Filter button (ONLY on 歌单 sub-tab!)
         Stack({ alignContent: Alignment.Center }) {
           Row() {
             Row() {
-              SymbolGlyph($r('sys.symbol.chevron_left')).fontSize(20).fontColor([TEXT]);
+              SymbolGlyph($r('sys.symbol.chevron_left')).fontSize(20).fontColor([this.t().text]);
             }
             .width(38)
             .height(38)
             .borderRadius(19)
             .justifyContent(FlexAlign.Center)
-            .backgroundColor('#4D1A2821')
+            .backgroundColor(this.t().headerBtnBg)
             .accessibilityText('返回')
             .onClick(() => this.onClose());
 
@@ -279,13 +279,13 @@ export struct NeteaseDiscoverView {
               Row() {
                 SymbolGlyph($r('sys.symbol.square_grid_2x2'))
                   .fontSize(18)
-                  .fontColor([this.catDrawerOpen ? DARK : TEXT]);
+                  .fontColor([this.catDrawerOpen ? this.t().onAccent : this.t().text]);
               }
               .width(38)
               .height(38)
               .borderRadius(19)
               .justifyContent(FlexAlign.Center)
-              .backgroundColor(this.catDrawerOpen ? this.activeAccent() : '#4D1A2821')
+              .backgroundColor(this.catDrawerOpen ? this.activeAccent() : this.t().headerBtnBg)
               .accessibilityText(this.platform === 1 ? 'QQ音乐全部分类筛选' : '网易云全部分类筛选')
               .onClick(() => {
                 const currentY = this.scroller.currentOffset().yOffset;
@@ -320,12 +320,11 @@ export struct NeteaseDiscoverView {
           }
           .padding(3)
           .borderRadius(19)
-          .backgroundColor('#8C18221D');
+          .backgroundColor(this.t().headerPillBg);
         }
         .width('100%')
         .height(PRIMARY_BAR_HEIGHT);
 
-        // Row 2: Secondary sub-tabs under the chosen platform -> [ 榜单 | 歌单 ]
         Row({ space: 18 }) {
           this.subTabItem('榜单', 0);
           this.subTabItem('歌单', 1);
@@ -348,13 +347,13 @@ export struct NeteaseDiscoverView {
     Column({ space: 18 }) {
       if (this.chartsLoading && this.charts.length === 0) {
         Column({ space: 12 }) {
-          LoadingProgress().width(36).height(36).color(MINT);
-          Text('网易云官方榜单加载中…').fontSize(13).fontColor(MUTED);
+          LoadingProgress().width(36).height(36).color(this.t().accent);
+          Text('网易云官方榜单加载中…').fontSize(13).fontColor(this.t().muted);
         }.width('100%').padding({ top: 90, bottom: 90 }).justifyContent(FlexAlign.Center);
       } else {
         if (this.featuredWyCharts().length > 0) {
           Column({ space: 12 }) {
-            Text('榜单推荐').fontSize(19).fontWeight(FontWeight.Bold).fontColor(TEXT).padding({ left: 20, right: 20 });
+            Text('榜单推荐').fontSize(19).fontWeight(FontWeight.Bold).fontColor(this.t().text).padding({ left: 20, right: 20 });
             List({ space: 11 }) {
               ForEach(this.featuredWyCharts(), (chart: NeteaseChartItem, idx: number) => {
                 ListItem() {
@@ -421,14 +420,14 @@ export struct NeteaseDiscoverView {
           Column({ space: 12 }) {
             Row({ space: 8 }) {
               Row() {
-                SymbolGlyph($r('sys.symbol.flame_fill')).fontSize(13).fontColor([DARK]);
-              }.width(22).height(22).borderRadius(11).justifyContent(FlexAlign.Center).backgroundColor(MINT);
-              Text('网易云官方榜').fontSize(19).fontWeight(FontWeight.Bold).fontColor(TEXT);
-              Text('· ' + this.officialWyCharts().length + ' 榜').fontSize(13).fontColor(MUTED);
+                SymbolGlyph($r('sys.symbol.flame_fill')).fontSize(13).fontColor([this.t().onAccent]);
+              }.width(22).height(22).borderRadius(11).justifyContent(FlexAlign.Center).backgroundColor(this.t().accent);
+              Text('网易云官方榜').fontSize(19).fontWeight(FontWeight.Bold).fontColor(this.t().text);
+              Text('· ' + this.officialWyCharts().length + ' 榜').fontSize(13).fontColor(this.t().muted);
             }.width('100%');
 
             ForEach(this.officialWyCharts(), (chart: NeteaseChartItem) => {
-              this.officialChartCard(chart, MINT);
+              this.officialChartCard(chart, this.t().accent);
             }, (chart: NeteaseChartItem) => 'off_wy:' + chart.id + ':' + (this.loadingPlaylistId === chart.id ? '1' : '0'));
           }.width('100%').padding({ left: 20, right: 20 });
         }
@@ -436,9 +435,9 @@ export struct NeteaseDiscoverView {
         if (this.moreWyCharts().length > 0) {
           Column({ space: 12 }) {
             Row() {
-              Text('更多曲风与全球榜').fontSize(19).fontWeight(FontWeight.Bold).fontColor(TEXT);
+              Text('更多曲风与全球榜').fontSize(19).fontWeight(FontWeight.Bold).fontColor(this.t().text);
               Blank();
-              Text('共 ' + this.charts.length + ' 个榜单').fontSize(12).fontColor(MUTED);
+              Text('共 ' + this.charts.length + ' 个榜单').fontSize(12).fontColor(this.t().muted);
             }.width('100%');
 
             this.chartGrid3Col(this.moreWyCharts(), 'wy_grid');
@@ -453,22 +452,22 @@ export struct NeteaseDiscoverView {
     Column({ space: 18 }) {
       if (this.qqChartsLoading && this.qqCharts.length === 0) {
         Column({ space: 12 }) {
-          LoadingProgress().width(36).height(36).color(QQ_ACCENT);
-          Text('QQ 音乐官方榜单加载中…').fontSize(13).fontColor(MUTED);
+          LoadingProgress().width(36).height(36).color(this.t().qqAccent);
+          Text('QQ 音乐官方榜单加载中…').fontSize(13).fontColor(this.t().muted);
         }.width('100%').padding({ top: 90, bottom: 90 }).justifyContent(FlexAlign.Center);
       } else {
         if (this.qqOfficialTopCharts().length > 0) {
           Column({ space: 12 }) {
             Row({ space: 8 }) {
               Row() {
-                SymbolGlyph($r('sys.symbol.flame_fill')).fontSize(13).fontColor([DARK]);
-              }.width(22).height(22).borderRadius(11).justifyContent(FlexAlign.Center).backgroundColor(QQ_ACCENT);
-              Text('QQ 音乐巅峰榜').fontSize(19).fontWeight(FontWeight.Bold).fontColor(TEXT);
-              Text('· 共 ' + this.qqCharts.length + ' 榜').fontSize(13).fontColor(MUTED);
+                SymbolGlyph($r('sys.symbol.flame_fill')).fontSize(13).fontColor([this.t().onAccent]);
+              }.width(22).height(22).borderRadius(11).justifyContent(FlexAlign.Center).backgroundColor(this.t().qqAccent);
+              Text('QQ 音乐巅峰榜').fontSize(19).fontWeight(FontWeight.Bold).fontColor(this.t().text);
+              Text('· 共 ' + this.qqCharts.length + ' 榜').fontSize(13).fontColor(this.t().muted);
             }.width('100%');
 
             ForEach(this.qqOfficialTopCharts(), (chart: NeteaseChartItem) => {
-              this.officialChartCard(chart, QQ_ACCENT);
+              this.officialChartCard(chart, this.t().qqAccent);
             }, (chart: NeteaseChartItem) => 'off_qq:' + chart.id + ':' + (this.loadingPlaylistId === chart.id ? '1' : '0'));
           }.width('100%').padding({ left: 20, right: 20 });
         }
@@ -476,9 +475,9 @@ export struct NeteaseDiscoverView {
         if (this.qqMoreCharts().length > 0) {
           Column({ space: 12 }) {
             Row() {
-              Text('地区与特色榜').fontSize(19).fontWeight(FontWeight.Bold).fontColor(TEXT);
+              Text('地区与特色榜').fontSize(19).fontWeight(FontWeight.Bold).fontColor(this.t().text);
               Blank();
-              Text(this.qqMoreCharts().length + ' 榜').fontSize(12).fontColor(MUTED);
+              Text(this.qqMoreCharts().length + ' 榜').fontSize(12).fontColor(this.t().muted);
             }.width('100%');
 
             this.chartGrid3Col(this.qqMoreCharts(), 'qq_grid');
@@ -492,12 +491,12 @@ export struct NeteaseDiscoverView {
   officialChartCard(chart: NeteaseChartItem, accent: string) {
     Column({ space: 10 }) {
       Row() {
-        Text(chart.name).fontSize(18).fontWeight(FontWeight.Bold).fontColor(TEXT);
+        Text(chart.name).fontSize(18).fontWeight(FontWeight.Bold).fontColor(this.t().text);
         Blank();
         if (this.loadingPlaylistId === chart.id) {
           LoadingProgress().width(16).height(16).color(accent);
         } else {
-          Text(chart.updateFrequency).fontSize(11).fontColor(MUTED);
+          Text(chart.updateFrequency).fontSize(11).fontColor(this.t().muted);
         }
       }.width('100%');
 
@@ -534,11 +533,11 @@ export struct NeteaseDiscoverView {
               Text(String(rank + 1))
                 .fontSize(13)
                 .fontWeight(FontWeight.Bold)
-                .fontColor(rank === 0 ? accent : (rank === 1 ? '#D8F5DC' : MUTED))
+                .fontColor(rank === 0 ? accent : (rank === 1 ? this.t().textSecondary : this.t().muted))
                 .width(14);
               Text(track.title + (track.artist ? ' - ' + track.artist : ''))
                 .fontSize(13)
-                .fontColor(TEXT)
+                .fontColor(this.t().text)
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .layoutWeight(1);
@@ -552,7 +551,7 @@ export struct NeteaseDiscoverView {
     .width('100%')
     .padding(14)
     .borderRadius(RADIUS_CARD)
-    .backgroundColor(SURFACE)
+    .backgroundColor(this.t().surface)
     .opacity(this.hiddenPlaylistId === chart.id ? this.hiddenPlaylistOpacity : 1)
     .onClick((event: ClickEvent) => this.onOpenPlaylist(chart.id, chart.name, chart.coverUrl, event));
   }
@@ -591,7 +590,7 @@ export struct NeteaseDiscoverView {
             Text(chart.name)
               .fontSize(12)
               .fontWeight(FontWeight.Medium)
-              .fontColor(TEXT)
+              .fontColor(this.t().text)
               .maxLines(2)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .width('100%');
@@ -619,7 +618,7 @@ export struct NeteaseDiscoverView {
               label: tag,
               selected: this.selectedStyle === tag,
               compact: false,
-              accentColor: MINT,
+              accentColor: this.t().accent,
               onTap: () => {
                 this.catDrawerOpen = false;
                 this.onSelectWyStyle(tag);
@@ -635,13 +634,12 @@ export struct NeteaseDiscoverView {
       .contentStartOffset(20)
       .contentEndOffset(20);
 
-      // Expandable NetEase 5-category style filter (opened by top-right button on 歌单 sub-tab!)
       if (this.catDrawerOpen) {
         Column({ space: 12 }) {
           Row() {
-            Text('网易云歌单全部分类').fontSize(15).fontWeight(FontWeight.Bold).fontColor(TEXT);
+            Text('网易云歌单全部分类').fontSize(15).fontWeight(FontWeight.Bold).fontColor(this.t().text);
             Blank();
-            Text('收起').fontSize(12).fontColor(MINT).onClick(() => {
+            Text('收起').fontSize(12).fontColor(this.t().accent).onClick(() => {
               this.getUIContext().animateTo({ curve: curves.springMotion(0.36, 0.8) }, () => {
                 this.catDrawerOpen = false;
               });
@@ -650,7 +648,7 @@ export struct NeteaseDiscoverView {
 
           ForEach(this.styleGroups, (group: NeteaseStyleGroup) => {
             Column({ space: 8 }) {
-              Text(group.name).fontSize(12).fontWeight(FontWeight.Bold).fontColor(MINT).width('100%');
+              Text(group.name).fontSize(12).fontWeight(FontWeight.Bold).fontColor(this.t().accent).width('100%');
               Flex({ wrap: FlexWrap.Wrap }) {
                 ForEach(group.tags.slice(0, 18), (tag: string) => {
                   Row() {
@@ -658,7 +656,7 @@ export struct NeteaseDiscoverView {
                       label: tag,
                       selected: this.selectedStyle === tag,
                       compact: true,
-                      accentColor: MINT,
+                      accentColor: this.t().accent,
                       onTap: () => {
                         this.catDrawerOpen = false;
                         this.onSelectWyStyle(tag);
@@ -674,7 +672,7 @@ export struct NeteaseDiscoverView {
         .padding(16)
         .margin({ left: 20, right: 20 })
         .borderRadius(RADIUS_CARD)
-        .backgroundColor(SURFACE)
+        .backgroundColor(this.t().surface)
         .transition(
           TransitionEffect.OPACITY.combine(TransitionEffect.translate({ y: -12 }))
             .animation({ curve: curves.springMotion(0.36, 0.8) })
@@ -682,16 +680,16 @@ export struct NeteaseDiscoverView {
       }
 
       Row({ space: 8 }) {
-        Text('当前分类：' + this.selectedStyle).fontSize(13).fontWeight(FontWeight.Medium).fontColor(TEXT);
+        Text('当前分类：' + this.selectedStyle).fontSize(13).fontWeight(FontWeight.Medium).fontColor(this.t().text);
         if (this.activeWyLoading()) {
-          LoadingProgress().width(16).height(16).color(MINT);
+          LoadingProgress().width(16).height(16).color(this.t().accent);
         }
         Blank();
         Row({ space: 4 }) {
-          this.sortPill('最热', this.wySortMode === 'hot', MINT, () => this.onToggleWySort('hot'));
-          this.sortPill('最新', this.wySortMode === 'new', MINT, () => this.onToggleWySort('new'));
-          this.sortPill('精品', this.wySortMode === 'hq', MINT, () => this.onToggleWySort('hq'));
-        }.padding(3).borderRadius(15).backgroundColor(SURFACE);
+          this.sortPill('最热', this.wySortMode === 'hot', this.t().accent, () => this.onToggleWySort('hot'));
+          this.sortPill('最新', this.wySortMode === 'new', this.t().accent, () => this.onToggleWySort('new'));
+          this.sortPill('精品', this.wySortMode === 'hq', this.t().accent, () => this.onToggleWySort('hq'));
+        }.padding(3).borderRadius(15).backgroundColor(this.t().surface);
       }.width('100%').padding({ left: 20, right: 20 });
     }.width('100%');
   }
@@ -706,7 +704,7 @@ export struct NeteaseDiscoverView {
               label: tag.name,
               selected: this.qqSelectedTagId === tag.id,
               compact: false,
-              accentColor: QQ_ACCENT,
+              accentColor: this.t().qqAccent,
               onTap: () => {
                 this.catDrawerOpen = false;
                 this.onSelectQqTag(tag.id, tag.name);
@@ -722,21 +720,20 @@ export struct NeteaseDiscoverView {
       .contentStartOffset(20)
       .contentEndOffset(20);
 
-      // Expandable QQ Music official 5-group tag filter (语种 / 流派 / 主题 / 心情 / 场景)
       if (this.catDrawerOpen) {
         Column({ space: 12 }) {
           Row() {
-            Text('QQ 音乐歌单全部分类').fontSize(15).fontWeight(FontWeight.Bold).fontColor(TEXT);
+            Text('QQ 音乐歌单全部分类').fontSize(15).fontWeight(FontWeight.Bold).fontColor(this.t().text);
             Blank();
             Text('全部歌单')
               .fontSize(12)
-              .fontColor(this.qqSelectedTagId === 10000000 ? QQ_ACCENT : MUTED)
+              .fontColor(this.qqSelectedTagId === 10000000 ? this.t().qqAccent : this.t().muted)
               .margin({ right: 12 })
               .onClick(() => {
                 this.catDrawerOpen = false;
                 this.onSelectQqTag(10000000, '全部');
               });
-            Text('收起').fontSize(12).fontColor(QQ_ACCENT).onClick(() => {
+            Text('收起').fontSize(12).fontColor(this.t().qqAccent).onClick(() => {
               this.getUIContext().animateTo({ curve: curves.springMotion(0.36, 0.8) }, () => {
                 this.catDrawerOpen = false;
               });
@@ -745,7 +742,7 @@ export struct NeteaseDiscoverView {
 
           ForEach(this.qqTagGroups, (group: QqTagGroup) => {
             Column({ space: 8 }) {
-              Text(group.name).fontSize(12).fontWeight(FontWeight.Bold).fontColor(QQ_ACCENT).width('100%');
+              Text(group.name).fontSize(12).fontWeight(FontWeight.Bold).fontColor(this.t().qqAccent).width('100%');
               Flex({ wrap: FlexWrap.Wrap }) {
                 ForEach(group.items.slice(0, 18), (item: QqTagItem) => {
                   Row() {
@@ -753,7 +750,7 @@ export struct NeteaseDiscoverView {
                       label: item.name,
                       selected: this.qqSelectedTagId === item.id,
                       compact: true,
-                      accentColor: QQ_ACCENT,
+                      accentColor: this.t().qqAccent,
                       onTap: () => {
                         this.catDrawerOpen = false;
                         this.onSelectQqTag(item.id, item.name);
@@ -769,7 +766,7 @@ export struct NeteaseDiscoverView {
         .padding(16)
         .margin({ left: 20, right: 20 })
         .borderRadius(RADIUS_CARD)
-        .backgroundColor(SURFACE)
+        .backgroundColor(this.t().surface)
         .transition(
           TransitionEffect.OPACITY.combine(TransitionEffect.translate({ y: -12 }))
             .animation({ curve: curves.springMotion(0.36, 0.8) })
@@ -777,15 +774,15 @@ export struct NeteaseDiscoverView {
       }
 
       Row({ space: 8 }) {
-        Text('当前分类：' + this.qqSelectedTagName).fontSize(13).fontWeight(FontWeight.Medium).fontColor(TEXT);
+        Text('当前分类：' + this.qqSelectedTagName).fontSize(13).fontWeight(FontWeight.Medium).fontColor(this.t().text);
         if (this.qqPlaylistsLoading) {
-          LoadingProgress().width(16).height(16).color(QQ_ACCENT);
+          LoadingProgress().width(16).height(16).color(this.t().qqAccent);
         }
         Blank();
         Row({ space: 4 }) {
-          this.sortPill('最热', this.qqSortId === 5, QQ_ACCENT, () => this.onToggleQqSort(5));
-          this.sortPill('最新', this.qqSortId === 2, QQ_ACCENT, () => this.onToggleQqSort(2));
-        }.padding(3).borderRadius(15).backgroundColor(SURFACE);
+          this.sortPill('最热', this.qqSortId === 5, this.t().qqAccent, () => this.onToggleQqSort(5));
+          this.sortPill('最新', this.qqSortId === 2, this.t().qqAccent, () => this.onToggleQqSort(2));
+        }.padding(3).borderRadius(15).backgroundColor(this.t().surface);
       }.width('100%').padding({ left: 20, right: 20 });
     }.width('100%');
   }
@@ -795,7 +792,7 @@ export struct NeteaseDiscoverView {
     Text(label)
       .fontSize(12)
       .fontWeight(selected ? FontWeight.Bold : FontWeight.Normal)
-      .fontColor(selected ? DARK : MUTED)
+      .fontColor(selected ? this.t().onAccent : this.t().muted)
       .padding({ left: 10, right: 10, top: 4, bottom: 4 })
       .borderRadius(12)
       .backgroundColor(selected ? accent : 'transparent')
@@ -815,12 +812,12 @@ export struct NeteaseDiscoverView {
       if (loading && items.length === 0) {
         Column({ space: 12 }) {
           LoadingProgress().width(34).height(34).color(accent);
-          Text(platformName + '歌单加载中…').fontSize(13).fontColor(MUTED);
+          Text(platformName + '歌单加载中…').fontSize(13).fontColor(this.t().muted);
         }.width('100%').padding({ top: 70, bottom: 70 }).justifyContent(FlexAlign.Center);
       } else if (items.length === 0) {
         Column({ space: 8 }) {
-          SymbolGlyph($r('sys.symbol.music_note_list')).fontSize(30).fontColor([MUTED]);
-          Text('当前分类暂无歌单，试试点右上角切换其他分类').fontSize(13).fontColor(MUTED);
+          SymbolGlyph($r('sys.symbol.music_note_list')).fontSize(30).fontColor([this.t().muted]);
+          Text('当前分类暂无歌单，试试点右上角切换其他分类').fontSize(13).fontColor(this.t().muted);
         }.width('100%').padding({ top: 70, bottom: 70 }).justifyContent(FlexAlign.Center);
       } else {
         ForEach(
@@ -869,13 +866,13 @@ export struct NeteaseDiscoverView {
                   Text(pl.name)
                     .fontSize(13)
                     .fontWeight(FontWeight.Bold)
-                    .fontColor(TEXT)
+                    .fontColor(this.t().text)
                     .maxLines(2)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
                     .width('100%');
                   Text((pl.trackCount > 0 ? pl.trackCount + ' 首 · ' : '') + pl.creator)
                     .fontSize(11)
-                    .fontColor(MUTED)
+                    .fontColor(this.t().muted)
                     .maxLines(1)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
                     .width('100%');
@@ -900,13 +897,13 @@ export struct NeteaseDiscoverView {
               LoadingProgress().width(26).height(26).color(accent);
             } else {
               Row({ space: 6 }) {
-                Text('加载更多歌单').fontSize(13).fontWeight(FontWeight.Medium).fontColor(TEXT);
+                Text('加载更多歌单').fontSize(13).fontWeight(FontWeight.Medium).fontColor(this.t().text);
                 SymbolGlyph($r('sys.symbol.chevron_down')).fontSize(13).fontColor([accent]);
               }
               .height(38)
               .padding({ left: 20, right: 20 })
               .borderRadius(19)
-              .backgroundColor(SURFACE)
+              .backgroundColor(this.t().surface)
               .onClick(() => onLoadMore());
             }
           }.width('100%').justifyContent(FlexAlign.Center).padding({ top: 6 });
@@ -927,8 +924,8 @@ export struct NeteaseDiscoverView {
         .linearGradient({
           angle: 165,
           colors: this.platform === 1
-            ? [['#163333', 0], [BG, 0.28], ['#0B100E', 1]]
-            : [['#1B3429', 0], [BG, 0.28], ['#0B100E', 1]]
+            ? [[this.t().bgGradTopQq, 0], [this.t().bgGradMid, 0.28], [this.t().bgGradBottom, 1]]
+            : [[this.t().bgGradTop, 0], [this.t().bgGradMid, 0.28], [this.t().bgGradBottom, 1]]
         });
 
       Scroll(this.scroller) {
@@ -948,7 +945,7 @@ export struct NeteaseDiscoverView {
                 this.activeWyPlaylists(),
                 this.activeWyLoading(),
                 this.activeWyHasMore(),
-                MINT,
+                this.t().accent,
                 '网易云',
                 () => this.onLoadMoreWy()
               );
@@ -958,7 +955,7 @@ export struct NeteaseDiscoverView {
                 this.qqPlaylists,
                 this.qqPlaylistsLoading,
                 this.qqPlaylistsHasMore,
-                QQ_ACCENT,
+                this.t().qqAccent,
                 'QQ 音乐',
                 () => this.onLoadMoreQq()
               );
@@ -987,7 +984,7 @@ export struct NeteaseDiscoverView {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(BG)
+    .backgroundColor(this.t().bg)
     .transition(
       TransitionEffect.asymmetric(
         TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 32 }))

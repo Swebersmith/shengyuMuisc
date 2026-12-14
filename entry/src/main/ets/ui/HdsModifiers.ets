@@ -13,10 +13,19 @@ export const RADIUS_PILL = 18;       // Pills, filter chips, action capsules
 export class OpticalGlassModifier implements AttributeModifier<CommonAttribute> {
   interactive: boolean;
   fallbackBg: string;
+  borderColor: string;
+  brightness: number;
 
-  constructor(interactive: boolean = true, fallbackBg: string = '#5C222524') {
+  constructor(
+    interactive: boolean = true,
+    fallbackBg: string = '#5C222524',
+    borderColor: string = '#2EFFFFFF',
+    brightness: number = 0.98
+  ) {
     this.interactive = interactive;
     this.fallbackBg = fallbackBg;
+    this.borderColor = borderColor;
+    this.brightness = brightness;
   }
 
   applyNormalAttribute(instance: CommonAttribute): void {
@@ -26,12 +35,12 @@ export class OpticalGlassModifier implements AttributeModifier<CommonAttribute> 
     instance.backgroundEffect({
       radius: 46,
       saturation: 1.55,
-      brightness: 0.98,
+      brightness: this.brightness,
       color: this.fallbackBg
     });
     instance.border({
       width: 0.7,
-      color: '#2EFFFFFF'
+      color: this.borderColor
     });
   }
 }

@@ -5,42 +5,40 @@ import {
   Song,
   sourceLabel
 } from '../music/Songs';
+import { getAppTheme, ThemePalette } from './AppTheme';
 import { RADIUS_CARD, RADIUS_SHEET } from './HdsModifiers';
-
-const TEXT = '#F3F7F4';
-const MUTED = '#9FB0A6';
-const MINT = '#A9EFAD';
-const DARK = '#0E1F15';
-const TILE_BG = '#232C27';
-const SHEET_BG = '#EB161C19';
-const DIVIDER_COLOR = '#16FFFFFF';
 
 @Component
 struct DetailQuickTile {
+  @StorageProp('isDarkTheme') private isDark: boolean = true;
   @Prop icon: Resource = $r('sys.symbol.music');
   @Prop label: string = '';
-  @Prop accent: string = TEXT;
+  @Prop accent: string = '';
   @Prop busy: boolean = false;
   onTap: () => void = () => {};
+
+  private t(): ThemePalette {
+    return getAppTheme(this.isDark);
+  }
 
   build() {
     Column({ space: 8 }) {
       Row() {
         if (this.busy) {
-          LoadingProgress().width(22).height(22).color(MINT);
+          LoadingProgress().width(22).height(22).color(this.t().accent);
         } else {
-          SymbolGlyph(this.icon).fontSize(22).fontColor([this.accent]);
+          SymbolGlyph(this.icon).fontSize(22).fontColor([this.accent || this.t().text]);
         }
       }
       .width(54)
       .height(54)
       .borderRadius(RADIUS_CARD)
       .justifyContent(FlexAlign.Center)
-      .backgroundColor(TILE_BG);
+      .backgroundColor(this.t().cardBg);
 
       Text(this.label)
         .fontSize(12)
-        .fontColor('#DCE5DF')
+        .fontColor(this.t().textSecondary)
         .maxLines(1);
     }
     .layoutWeight(1)
@@ -50,28 +48,35 @@ struct DetailQuickTile {
 
 @Component
 struct DetailActionRow {
+  @StorageProp('isDarkTheme') private isDark: boolean = true;
   @Prop icon: Resource = $r('sys.symbol.info_circle');
   @Prop title: string = '';
   @Prop trailing: string = '';
   onTap: () => void = () => {};
 
+  private t(): ThemePalette {
+    return getAppTheme(this.isDark);
+  }
+
   build() {
     Row({ space: 14 }) {
-      SymbolGlyph(this.icon).fontSize(21).fontColor(['#D2DDD7']);
+      SymbolGlyph(this.icon).fontSize(21).fontColor([this.t().textSecondary]);
       Text(this.title)
         .fontSize(15)
         .fontWeight(FontWeight.Medium)
-        .fontColor(TEXT)
+        .fontColor(this.t().text)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .layoutWeight(1);
       if (this.trailing) {
         Text(this.trailing)
           .fontSize(12)
-          .fontColor(MUTED)
+          .fontColor(this.t().muted)
           .maxLines(1);
       }
-      SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor(['#66FFFFFF']);
+      SymbolGlyph($r('sys.symbol.chevron_right'))
+        .fontSize(14)
+        .fontColor([this.isDark ? '#66FFFFFF' : '#55111C16']);
     }
     .width('100%')
     .height(54)
@@ -83,6 +88,7 @@ struct DetailActionRow {
 
 @Component
 export struct SongDetailSheet {
+  @StorageProp('isDarkTheme') private isDark: boolean = true;
   @Prop song: Song = { id: '', title: '', artist: '', album: '', source: 'netease', coverId: '', lyricId: '' };
   @Prop isFav: boolean = false;
   @Prop quality: number = 320;
@@ -113,13 +119,17 @@ export struct SongDetailSheet {
   onPlayViaWebEngine: () => void = () => {};
   onOpenInWeb: () => void = () => {};
 
+  private t(): ThemePalette {
+    return getAppTheme(this.isDark);
+  }
+
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
       // Clean dark scrim (NO full-screen backdropBlur so closing never flashes a lingering frosted glass veil!)
       Column()
         .width('100%')
         .height('100%')
-        .backgroundColor('#76060A08')
+        .backgroundColor(this.t().scrim)
         .onClick(() => this.onClose());
 
       // Borderless Frosted Huawei Music Style Bottom Sheet (ZERO top white border strip!)
@@ -130,12 +140,12 @@ export struct SongDetailSheet {
             Text(this.song.title)
               .fontSize(20)
               .fontWeight(FontWeight.Bold)
-              .fontColor(TEXT)
+              .fontColor(this.t().text)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis });
             Text(this.song.artist + (this.song.album ? ' · ' + this.song.album : ''))
               .fontSize(12)
-              .fontColor(MUTED)
+              .fontColor(this.t().muted)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis });
           }
@@ -143,13 +153,13 @@ export struct SongDetailSheet {
           .layoutWeight(1);
 
           Row() {
-            SymbolGlyph($r('sys.symbol.xmark')).fontSize(16).fontColor([TEXT]);
+            SymbolGlyph($r('sys.symbol.xmark')).fontSize(16).fontColor([this.t().text]);
           }
           .width(34)
           .height(34)
           .borderRadius(17)
           .justifyContent(FlexAlign.Center)
-          .backgroundColor('#28FFFFFF')
+          .backgroundColor(this.t().closeBtnBg)
           .accessibilityText('关闭详情面板')
           .onClick(() => this.onClose());
         }
@@ -160,12 +170,12 @@ export struct SongDetailSheet {
         Stack({ alignContent: Alignment.Top }) {
           Scroll() {
             Column() {
-            // 4 Quick Action Tiles (加入歌单 / 收藏 / 下载歌曲 / 分享 — uniform crisp white icons)
+            // 4 Quick Action Tiles (加入歌单 / 收藏 / 下载歌曲 / 分享)
             Row({ space: 8 }) {
               DetailQuickTile({
                 icon: $r('sys.symbol.music_note_list'),
                 label: '加入歌单',
-                accent: this.playlistPickerOpen ? MINT : TEXT,
+                accent: this.playlistPickerOpen ? this.t().accent : this.t().text,
                 busy: false,
                 onTap: () => {
                   this.getUIContext().animateTo({ curve: curves.springMotion(0.36, 0.8) }, () => {
@@ -176,14 +186,14 @@ export struct SongDetailSheet {
               DetailQuickTile({
                 icon: this.isFav ? $r('sys.symbol.heart_fill') : $r('sys.symbol.heart'),
                 label: this.isFav ? '已收藏' : '收藏',
-                accent: this.isFav ? '#FF647A' : TEXT,
+                accent: this.isFav ? '#FF526B' : this.t().text,
                 busy: false,
                 onTap: () => this.onToggleFav()
               });
               DetailQuickTile({
                 icon: $r('sys.symbol.circle_and_arrow_down'),
                 label: this.downloading ? '下载中…' : '下载歌曲',
-                accent: TEXT,
+                accent: this.t().text,
                 busy: this.downloading,
                 onTap: () => {
                   if (!this.downloading) {
@@ -194,7 +204,7 @@ export struct SongDetailSheet {
               DetailQuickTile({
                 icon: $r('sys.symbol.share'),
                 label: '分享',
-                accent: TEXT,
+                accent: this.t().text,
                 busy: false,
                 onTap: () => this.onShare()
               });
@@ -205,25 +215,29 @@ export struct SongDetailSheet {
             // Inline Add-To-Playlist Drawer
             if (this.playlistPickerOpen) {
               Column({ space: 10 }) {
-                Text('添加到歌单或新建本地歌单').fontSize(13).fontWeight(FontWeight.Bold).fontColor(MINT).width('100%');
+                Text('添加到歌单或新建本地歌单')
+                  .fontSize(13)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(this.t().accent)
+                  .width('100%');
                 Row({ space: 8 }) {
                   TextInput({ placeholder: '输入新歌单名称（例如：深夜单曲）', text: this.newPlaylistName })
                     .layoutWeight(1)
                     .height(38)
                     .fontSize(13)
-                    .fontColor(TEXT)
-                    .placeholderColor(MUTED)
-                    .backgroundColor('#1A0F1412')
+                    .fontColor(this.t().text)
+                    .placeholderColor(this.t().muted)
+                    .backgroundColor(this.t().inputBg)
                     .borderRadius(11)
                     .padding({ left: 12, right: 12 })
                     .onChange((val: string) => this.newPlaylistName = val);
                   Row() {
-                    Text('新建并加入').fontSize(12).fontWeight(FontWeight.Bold).fontColor(DARK);
+                    Text('新建并加入').fontSize(12).fontWeight(FontWeight.Bold).fontColor(this.t().onAccent);
                   }
                   .height(38)
                   .padding({ left: 12, right: 12 })
                   .borderRadius(11)
-                  .backgroundColor(MINT)
+                  .backgroundColor(this.t().accent)
                   .onClick(() => {
                     const trimmed = this.newPlaylistName.trim();
                     if (trimmed) {
@@ -237,20 +251,20 @@ export struct SongDetailSheet {
                 if (this.playlists.length > 0) {
                   ForEach(this.playlists.slice(0, 8), (pl: NeteasePlaylist) => {
                     Row({ space: 10 }) {
-                      SymbolGlyph($r('sys.symbol.music_note_list')).fontSize(16).fontColor([MINT]);
+                      SymbolGlyph($r('sys.symbol.music_note_list')).fontSize(16).fontColor([this.t().accent]);
                       Text(pl.name)
                         .fontSize(14)
-                        .fontColor(TEXT)
+                        .fontColor(this.t().text)
                         .maxLines(1)
                         .textOverflow({ overflow: TextOverflow.Ellipsis })
                         .layoutWeight(1);
-                      Text(pl.songs.length + ' 首').fontSize(11).fontColor(MUTED);
+                      Text(pl.songs.length + ' 首').fontSize(11).fontColor(this.t().muted);
                     }
                     .width('100%')
                     .height(40)
                     .padding({ left: 10, right: 10 })
                     .borderRadius(10)
-                    .backgroundColor('#1AFFFFFF')
+                    .backgroundColor(this.t().surfaceAlt)
                     .onClick(() => {
                       this.onAddToPlaylist(pl.id);
                       this.playlistPickerOpen = false;
@@ -262,10 +276,10 @@ export struct SongDetailSheet {
               .padding(14)
               .margin({ left: 18, right: 18, bottom: 10 })
               .borderRadius(RADIUS_CARD)
-              .backgroundColor('#232D28');
+              .backgroundColor(this.t().cardBg);
             }
 
-            Divider().color(DIVIDER_COLOR).margin({ left: 22, right: 22 });
+            Divider().color(this.t().divider).margin({ left: 22, right: 22 });
 
             // 1. Online Audio Quality -> Opens dedicated QualityPickerSheet
             DetailActionRow({
@@ -274,9 +288,9 @@ export struct SongDetailSheet {
               trailing: '切换',
               onTap: () => this.onOpenQualityPicker()
             });
-            Divider().color(DIVIDER_COLOR).margin({ left: 56, right: 22 });
+            Divider().color(this.t().divider).margin({ left: 56, right: 22 });
 
-            // 1B. Seamless headless Web engine play + native multi-source search (ZERO raw WebView needed!)
+            // 1B. Seamless headless Web engine play + native multi-source search
             if (!this.isWebPlaying) {
               DetailActionRow({
                 icon: $r('sys.symbol.headphones'),
@@ -284,7 +298,7 @@ export struct SongDetailSheet {
                 trailing: '免频控',
                 onTap: () => this.onPlayViaWebEngine()
               });
-              Divider().color(DIVIDER_COLOR).margin({ left: 56, right: 22 });
+              Divider().color(this.t().divider).margin({ left: 56, right: 22 });
             }
 
             DetailActionRow({
@@ -293,7 +307,7 @@ export struct SongDetailSheet {
               trailing: '原生搜索',
               onTap: () => this.onOpenInWeb()
             });
-            Divider().color(DIVIDER_COLOR).margin({ left: 56, right: 22 });
+            Divider().color(this.t().divider).margin({ left: 56, right: 22 });
 
             // 2. View Artist (Official NetEase & QQ Music Native Detail)
             DetailActionRow({
@@ -302,7 +316,7 @@ export struct SongDetailSheet {
               trailing: '网易云 / QQ',
               onTap: () => this.onViewArtist()
             });
-            Divider().color(DIVIDER_COLOR).margin({ left: 56, right: 22 });
+            Divider().color(this.t().divider).margin({ left: 56, right: 22 });
 
             // 3. View Album (Official NetEase & QQ Music Native Detail)
             DetailActionRow({
@@ -311,7 +325,7 @@ export struct SongDetailSheet {
               trailing: '网易云 / QQ',
               onTap: () => this.onViewAlbum()
             });
-            Divider().color(DIVIDER_COLOR).margin({ left: 56, right: 22 });
+            Divider().color(this.t().divider).margin({ left: 56, right: 22 });
 
             // 4. Play Mode
             DetailActionRow({
@@ -320,16 +334,16 @@ export struct SongDetailSheet {
               trailing: this.playModeLabel,
               onTap: () => this.onCyclePlayMode()
             });
-            Divider().color(DIVIDER_COLOR).margin({ left: 56, right: 22 });
+            Divider().color(this.t().divider).margin({ left: 56, right: 22 });
 
-            // 5. Sleep Timer -> Opens dedicated Huawei-style SleepTimerSheet with arbitrary custom picker
+            // 5. Sleep Timer
             DetailActionRow({
               icon: $r('sys.symbol.clock'),
               title: '定时关闭',
               trailing: this.sleepLabel,
               onTap: () => this.onOpenSleepTimer()
             });
-            Divider().color(DIVIDER_COLOR).margin({ left: 56, right: 22 });
+            Divider().color(this.t().divider).margin({ left: 56, right: 22 });
 
             // 6. Similar Songs
             DetailActionRow({
@@ -338,7 +352,7 @@ export struct SongDetailSheet {
               trailing: '',
               onTap: () => this.onSearchSimilar()
             });
-            Divider().color(DIVIDER_COLOR).margin({ left: 56, right: 22 });
+            Divider().color(this.t().divider).margin({ left: 56, right: 22 });
 
             // 7. Song Technical Details
             DetailActionRow({
@@ -347,7 +361,7 @@ export struct SongDetailSheet {
               trailing: 'ID ' + this.song.id,
               onTap: () => this.onCopyDetail()
             });
-            Divider().color(DIVIDER_COLOR).margin({ left: 56, right: 22 });
+            Divider().color(this.t().divider).margin({ left: 56, right: 22 });
 
             // 8. System Share
             DetailActionRow({
@@ -365,13 +379,13 @@ export struct SongDetailSheet {
           .scrollBar(BarState.Off)
           .edgeEffect(EdgeEffect.Spring);
 
-          // Soft top transition veil under sheet header (immune to Rosen nested blur-scroll disappearance)
+          // Soft top transition veil under sheet header
           Column()
             .width('100%')
             .height(14)
             .linearGradient({
               angle: 180,
-              colors: [['#D8161C19', 0], ['#00161C19', 1]]
+              colors: [[this.t().sheetTopFade0, 0], [this.t().sheetTopFade1, 1]]
             })
             .hitTestBehavior(HitTestMode.None);
         }
@@ -379,7 +393,7 @@ export struct SongDetailSheet {
       }
       .width('100%')
       .borderRadius({ topLeft: RADIUS_SHEET, topRight: RADIUS_SHEET, bottomLeft: 0, bottomRight: 0 })
-      .backgroundColor('#F21C2220')
+      .backgroundColor(this.t().sheetBg)
       .clip(true)
       .transition(
         TransitionEffect.asymmetric(

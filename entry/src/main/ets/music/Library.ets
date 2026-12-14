@@ -4,6 +4,7 @@ import { fileIo } from '@kit.CoreFileKit';
 import { apiEndpoint, DEFAULT_ENDPOINT } from './GdMusic';
 import { NeteaseAccount } from './NeteaseAuth';
 import { BITRATES, NeteasePlaylist, Song } from './Songs';
+import { normalizeThemePreference, ThemePreference } from '../ui/AppTheme';
 import { WebSheetSummary } from './WebAudioBridge';
 
 export interface LibraryData {
@@ -16,6 +17,7 @@ export interface LibraryData {
   webPrimaryEngine: boolean;
   activeLxSourceId: string;
   lxPrimaryEngine: boolean;
+  themeMode: ThemePreference;
   searchHistory: string[];
   lastSong?: Song;
   source: string;
@@ -34,6 +36,7 @@ interface StoredPrefs {
   webPrimaryEngine?: boolean;
   activeLxSourceId?: string;
   lxPrimaryEngine?: boolean;
+  themeMode?: string;
   endpoint?: string;
 }
 
@@ -100,6 +103,7 @@ export class Library {
       webPrimaryEngine: false,
       activeLxSourceId: typeof data.activeLxSourceId === 'string' ? data.activeLxSourceId : '',
       lxPrimaryEngine: true,
+      themeMode: normalizeThemePreference(data.themeMode),
       searchHistory: Array.isArray(data.searchHistory)
         ? data.searchHistory.filter((item) => typeof item === 'string' && item.trim().length > 0).slice(0, 16)
         : [],
@@ -134,7 +138,7 @@ export class Library {
   save(source: string, quality: number, endpoint: string, playlists: NeteasePlaylist[],
     lastSong?: Song, searchHistory?: string[], neteaseAccount?: NeteaseAccount, lastQueue?: Song[],
     webQuality?: number, webAutoRelease?: boolean, webPrimaryEngine?: boolean,
-    activeLxSourceId?: string, lxPrimaryEngine?: boolean): Promise<void> {
+    activeLxSourceId?: string, lxPrimaryEngine?: boolean, themeMode?: ThemePreference): Promise<void> {
     // Favorites are no longer stored locally — they sync directly with the logged-in NetEase Liked Playlist.
     const prefsData: StoredPrefs = {
       neteaseAccount: neteaseAccount,
@@ -147,6 +151,7 @@ export class Library {
       webPrimaryEngine: webPrimaryEngine !== false,
       activeLxSourceId: activeLxSourceId ?? '',
       lxPrimaryEngine: lxPrimaryEngine !== false,
+      themeMode: themeMode ?? 'system',
       endpoint: endpoint
     };
     const prefsSnapshot = JSON.stringify(prefsData);

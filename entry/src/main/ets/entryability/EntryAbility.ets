@@ -1,15 +1,72 @@
-import { ConfigurationConstant, UIAbility } from '@kit.AbilityKit';
+import { Configuration, ConfigurationConstant, UIAbility } from '@kit.AbilityKit';
+import { preferences } from '@kit.ArkData';
 import { window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import {
+  normalizeThemePreference,
+  resolveIsDark,
+  ThemePreference
+} from '../ui/AppTheme';
+
+interface StoredThemePrefs {
+  themeMode?: string;
+}
 
 export default class EntryAbility extends UIAbility {
   private mainWindow?: window.Window;
 
-  onCreate(): void {
+  private readSavedThemePreference(): ThemePreference {
     try {
-      this.context.getApplicationContext().setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
+      const store = preferences.getPreferencesSync(this.context, { name: 'sound_isle' });
+      const raw = store.getSync('library', '{}') as string;
+      const parsed = JSON.parse(raw) as StoredThemePrefs;
+      return normalizeThemePreference(parsed?.themeMode);
+    } catch (_) {
+      return 'system';
+    }
+  }
+
+  private applySystemBarForTheme(isDark: boolean): void {
+    if (!this.mainWindow) {
+      return;
+    }
+    const contentColor = isDark ? '#F2F7F4' : '#111C16';
+    this.mainWindow.setWindowSystemBarProperties({
+      statusBarColor: '#00000000',
+      statusBarContentColor: contentColor,
+      navigationBarColor: '#00000000',
+      navigationBarContentColor: contentColor
+    }).catch(() => hilog.warn(0x0210, 'SoundIsle', 'Could not update system bar properties'));
+  }
+
+  onCreate(): void {
+    const pref = this.readSavedThemePreference();
+    const sysDark = this.context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+    const isDark = resolveIsDark(pref, sysDark);
+    AppStorage.setOrCreate<boolean>('systemIsDark', sysDark);
+    AppStorage.setOrCreate<string>('themePreference', pref);
+    AppStorage.setOrCreate<boolean>('isDarkTheme', isDark);
+    try {
+      const appCtx = this.context.getApplicationContext();
+      if (pref === 'light') {
+        appCtx.setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT);
+      } else if (pref === 'dark') {
+        appCtx.setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
+      } else {
+        appCtx.setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET);
+      }
     } catch (_) {
       hilog.warn(0x0210, 'SoundIsle', 'Could not set the app color mode');
+    }
+  }
+
+  onConfigurationUpdate(newConfig: Configuration): void {
+    const pref = normalizeThemePreference(AppStorage.get<string>('themePreference'));
+    if (pref === 'system' && newConfig.colorMode !== undefined) {
+      const sysDark = newConfig.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+      AppStorage.setOrCreate<boolean>('systemIsDark', sysDark);
+      AppStorage.setOrCreate<boolean>('isDarkTheme', sysDark);
+      this.applySystemBarForTheme(sysDark);
     }
   }
 
@@ -39,12 +96,8 @@ export default class EntryAbility extends UIAbility {
         syncAvoidAreas();
       });
 
-      return mainWindow.setWindowSystemBarProperties({
-        statusBarColor: '#00000000',
-        statusBarContentColor: '#F2F7F4',
-        navigationBarColor: '#00000000',
-        navigationBarContentColor: '#F2F7F4'
-      });
+      const isDark = AppStorage.get<boolean>('isDarkTheme') ?? true;
+      this.applySystemBarForTheme(isDark);
     }).catch(() => hilog.warn(0x0210, 'SoundIsle', 'Could not set system bar properties'));
 
     stage.loadContent('pages/Index', (error) => {

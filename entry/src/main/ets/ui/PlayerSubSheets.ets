@@ -1,13 +1,6 @@
 import { curves } from '@kit.ArkUI';
+import { getAppTheme, ThemePalette } from './AppTheme';
 import { RADIUS_CARD, RADIUS_SHEET } from './HdsModifiers';
-
-const TEXT = '#F3F7F4';
-const MUTED = '#9FB0A6';
-const MINT = '#A9EFAD';
-const DARK = '#0E1F15';
-const SHEET_BG = '#EB161C19';
-const CARD_BG = '#212A25';
-const PILL_BG = '#2B3630';
 
 function buildRange(maxInclusive: number, suffix: string): string[] {
   const arr: string[] = [];
@@ -48,6 +41,7 @@ const SLEEP_PRESETS: SleepPresetItem[] = [
 
 @Component
 export struct QualityPickerSheet {
+  @StorageProp('isDarkTheme') private isDark: boolean = true;
   @Prop currentQuality: number = 320;
   @Prop streamQuality: number = 0;
   @Prop navIndicatorHeight: number = 20;
@@ -56,36 +50,38 @@ export struct QualityPickerSheet {
   onClose: () => void = () => {};
   onSelectQuality: (bitrate: number) => void = () => {};
 
+  private t(): ThemePalette {
+    return getAppTheme(this.isDark);
+  }
+
   private selectAndNotify(br: number): void {
     this.onSelectQuality(br);
   }
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      // Clean dark scrim (NO backdropBlur so closing never flashes a lingering frosted glass veil!)
       Column()
         .width('100%')
         .height('100%')
-        .backgroundColor('#76060A08')
+        .backgroundColor(this.t().scrim)
         .onClick(() => this.onClose());
 
-      // Borderless Huawei Music Style Quality Selection Sheet (NO VIP/Member badges, NO top white strip)
       Column({ space: 14 }) {
         // Header Row: 品质选择 + ×
         Row() {
           Text('品质选择')
             .fontSize(21)
             .fontWeight(FontWeight.Bold)
-            .fontColor(TEXT);
+            .fontColor(this.t().text);
           Blank();
           Row() {
-            SymbolGlyph($r('sys.symbol.xmark')).fontSize(16).fontColor([TEXT]);
+            SymbolGlyph($r('sys.symbol.xmark')).fontSize(16).fontColor([this.t().text]);
           }
           .width(34)
           .height(34)
           .borderRadius(17)
           .justifyContent(FlexAlign.Center)
-          .backgroundColor('#28FFFFFF')
+          .backgroundColor(this.t().closeBtnBg)
           .accessibilityText('关闭品质选择')
           .onClick(() => this.onClose());
         }
@@ -94,24 +90,23 @@ export struct QualityPickerSheet {
         if (this.infoHint) {
           Text(this.infoHint)
             .fontSize(12)
-            .fontColor('#E4CFA2')
+            .fontColor(this.isDark ? '#E4CFA2' : '#7D5415')
             .lineHeight(17)
             .width('100%')
             .padding({ left: 12, right: 12, top: 8, bottom: 8 })
             .borderRadius(12)
-            .backgroundColor('#2430251C');
+            .backgroundColor(this.isDark ? '#2430251C' : '#FBF4E4');
         }
 
-        // Top 2 Premium Featured Cards (超高清音频 999 / 无损音质 740 — ZERO VIP/diamond/S member icons)
+        // Top 2 Premium Featured Cards (24bit / 16bit — warm gold in Dark, champagne gold in Light)
         Row({ space: 10 }) {
-          // Featured Left: 超高清音频 (999 kbps Hi-Res)
+          // Featured Left: 24bit (999 kbps Hi-Res)
           Stack({ alignContent: Alignment.TopEnd }) {
-            // Subtle decorative acoustic wave arcs
             Column()
               .width(110)
               .height(110)
               .borderRadius(55)
-              .backgroundColor('#14E3C27A')
+              .backgroundColor(this.isDark ? '#14E3C27A' : '#24D2A046')
               .position({ x: 82, y: -22 })
               .hitTestBehavior(HitTestMode.None);
 
@@ -119,11 +114,11 @@ export struct QualityPickerSheet {
               Text('24bit')
                 .fontSize(18)
                 .fontWeight(FontWeight.Bold)
-                .fontColor('#F7EBD2')
+                .fontColor(this.isDark ? '#F7EBD2' : '#5E4012')
                 .maxLines(1);
               Text('超高清母带 · 丰富的声音细节')
                 .fontSize(11)
-                .fontColor('#BEA986')
+                .fontColor(this.isDark ? '#BEA986' : '#8A672F')
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis });
             }
@@ -134,7 +129,9 @@ export struct QualityPickerSheet {
             .padding({ left: 14, right: 14, top: 10 });
 
             Row() {
-              SymbolGlyph($r('sys.symbol.info_circle')).fontSize(15).fontColor(['#B8A78B']);
+              SymbolGlyph($r('sys.symbol.info_circle'))
+                .fontSize(15)
+                .fontColor([this.isDark ? '#B8A78B' : '#957338']);
             }
             .width(30)
             .height(30)
@@ -148,8 +145,12 @@ export struct QualityPickerSheet {
           .height(92)
           .borderRadius(RADIUS_CARD)
           .clip(true)
-          .linearGradient({ angle: 135, colors: [['#352C1F', 0], ['#221C14', 0.55], ['#19150F', 1]] })
-          .border(this.currentQuality === 999 ? { width: 1.5, color: '#E3C27A' } : { width: 0 })
+          .linearGradient(this.isDark
+            ? { angle: 135, colors: [['#352C1F', 0], ['#221C14', 0.55], ['#19150F', 1]] }
+            : { angle: 135, colors: [['#FFF8EA', 0], ['#F8EBD0', 0.58], ['#F1DFB9', 1]] })
+          .border(this.currentQuality === 999
+            ? { width: 1.5, color: this.isDark ? '#E3C27A' : '#C38F32' }
+            : { width: this.isDark ? 0 : 0.8, color: '#E8D5AE' })
           .onClick(() => this.selectAndNotify(999));
 
           // Featured Right: 16bit (740 kbps FLAC/APE)
@@ -158,7 +159,7 @@ export struct QualityPickerSheet {
               .width(106)
               .height(106)
               .borderRadius(53)
-              .backgroundColor('#12D7B983')
+              .backgroundColor(this.isDark ? '#12D7B983' : '#20CFA04B')
               .position({ x: 86, y: 24 })
               .hitTestBehavior(HitTestMode.None);
 
@@ -166,11 +167,11 @@ export struct QualityPickerSheet {
               Text('16bit')
                 .fontSize(18)
                 .fontWeight(FontWeight.Bold)
-                .fontColor('#F5EAD4')
+                .fontColor(this.isDark ? '#F5EAD4' : '#5E4012')
                 .maxLines(1);
               Text('无损音质 · 48kHz 沉浸体验')
                 .fontSize(11)
-                .fontColor('#B8A587')
+                .fontColor(this.isDark ? '#B8A587' : '#8A672F')
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis });
             }
@@ -181,7 +182,9 @@ export struct QualityPickerSheet {
             .padding({ left: 14, right: 14, top: 10 });
 
             Row() {
-              SymbolGlyph($r('sys.symbol.info_circle')).fontSize(15).fontColor(['#B8A78B']);
+              SymbolGlyph($r('sys.symbol.info_circle'))
+                .fontSize(15)
+                .fontColor([this.isDark ? '#B8A78B' : '#957338']);
             }
             .width(30)
             .height(30)
@@ -195,8 +198,12 @@ export struct QualityPickerSheet {
           .height(92)
           .borderRadius(RADIUS_CARD)
           .clip(true)
-          .linearGradient({ angle: 145, colors: [['#2F281F', 0], ['#1F1B15', 0.58], ['#171410', 1]] })
-          .border(this.currentQuality === 740 ? { width: 1.5, color: '#E3C27A' } : { width: 0 })
+          .linearGradient(this.isDark
+            ? { angle: 145, colors: [['#2F281F', 0], ['#1F1B15', 0.58], ['#171410', 1]] }
+            : { angle: 145, colors: [['#FDF6E7', 0], ['#F5E8CC', 0.6], ['#EEE0BD', 1]] })
+          .border(this.currentQuality === 740
+            ? { width: 1.5, color: this.isDark ? '#E3C27A' : '#C38F32' }
+            : { width: this.isDark ? 0 : 0.8, color: '#E8D5AE' })
           .onClick(() => this.selectAndNotify(740));
         }
         .width('100%');
@@ -205,7 +212,7 @@ export struct QualityPickerSheet {
         Text('立体声')
           .fontSize(13)
           .fontWeight(FontWeight.Medium)
-          .fontColor(MUTED)
+          .fontColor(this.t().muted)
           .width('100%')
           .padding({ top: 2 });
 
@@ -216,11 +223,11 @@ export struct QualityPickerSheet {
               Text(opt.title)
                 .fontSize(15)
                 .fontWeight(FontWeight.Bold)
-                .fontColor(this.currentQuality === opt.bitrate ? MINT : TEXT)
+                .fontColor(this.currentQuality === opt.bitrate ? this.t().accent : this.t().text)
                 .maxLines(1);
               Text(opt.subtitle)
                 .fontSize(12)
-                .fontColor(MUTED)
+                .fontColor(this.t().muted)
                 .maxLines(1);
             }
             .layoutWeight(1)
@@ -229,8 +236,10 @@ export struct QualityPickerSheet {
             .justifyContent(FlexAlign.Center)
             .alignItems(HorizontalAlign.Start)
             .borderRadius(RADIUS_CARD)
-            .backgroundColor(CARD_BG)
-            .border(this.currentQuality === opt.bitrate ? { width: 1.5, color: MINT } : { width: 0 })
+            .backgroundColor(this.t().cardBg)
+            .border(this.currentQuality === opt.bitrate
+              ? { width: 1.5, color: this.t().accent }
+              : { width: this.isDark ? 0 : 0.6, color: this.t().line })
             .onClick(() => this.selectAndNotify(opt.bitrate));
           }, (opt: StereoQualityOption) => 'stereo_q:' + opt.bitrate);
         }
@@ -242,11 +251,11 @@ export struct QualityPickerSheet {
             Text(STEREO_QUALITIES[2].title)
               .fontSize(15)
               .fontWeight(FontWeight.Bold)
-              .fontColor(this.currentQuality === STEREO_QUALITIES[2].bitrate ? MINT : TEXT)
+              .fontColor(this.currentQuality === STEREO_QUALITIES[2].bitrate ? this.t().accent : this.t().text)
               .maxLines(1);
             Text(STEREO_QUALITIES[2].subtitle)
               .fontSize(12)
-              .fontColor(MUTED)
+              .fontColor(this.t().muted)
               .maxLines(1);
           }
           .layoutWeight(1)
@@ -255,8 +264,10 @@ export struct QualityPickerSheet {
           .justifyContent(FlexAlign.Center)
           .alignItems(HorizontalAlign.Start)
           .borderRadius(RADIUS_CARD)
-          .backgroundColor(CARD_BG)
-          .border(this.currentQuality === STEREO_QUALITIES[2].bitrate ? { width: 1.5, color: MINT } : { width: 0 })
+          .backgroundColor(this.t().cardBg)
+          .border(this.currentQuality === STEREO_QUALITIES[2].bitrate
+            ? { width: 1.5, color: this.t().accent }
+            : { width: this.isDark ? 0 : 0.6, color: this.t().line })
           .onClick(() => this.selectAndNotify(STEREO_QUALITIES[2].bitrate));
 
           Blank().layoutWeight(1);
@@ -266,7 +277,7 @@ export struct QualityPickerSheet {
       .width('100%')
       .padding({ left: 20, right: 20, top: 20, bottom: Math.max(26, this.navIndicatorHeight + 16) })
       .borderRadius({ topLeft: RADIUS_SHEET, topRight: RADIUS_SHEET, bottomLeft: 0, bottomRight: 0 })
-      .backgroundColor('#F21C2220')
+      .backgroundColor(this.t().sheetBg)
       .clip(true)
       .transition(
         TransitionEffect.asymmetric(
@@ -290,6 +301,7 @@ export struct QualityPickerSheet {
 
 @Component
 export struct SleepTimerSheet {
+  @StorageProp('isDarkTheme') private isDark: boolean = true;
   @Prop sleepMinutes: number = 0; // 0 = off, -1 = after current song, >0 = timer minutes
   @Prop sleepRemainSec: number = 0;
   @Prop lastSleepMinutes: number = 30;
@@ -303,6 +315,10 @@ export struct SleepTimerSheet {
   onClose: () => void = () => {};
   onSetSleepTimer: (minutes: number) => void = () => {};
   onToggleFinishTrack: (enabled: boolean) => void = () => {};
+
+  private t(): ThemePalette {
+    return getAppTheme(this.isDark);
+  }
 
   private formatClock(totalSeconds: number): string {
     const safe = Math.max(0, Math.floor(totalSeconds));
@@ -348,30 +364,28 @@ export struct SleepTimerSheet {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      // Clean dark scrim (NO backdropBlur so closing never flashes a lingering frosted glass veil!)
       Column()
         .width('100%')
         .height('100%')
-        .backgroundColor('#76060A08')
+        .backgroundColor(this.t().scrim)
         .onClick(() => this.onClose());
 
-      // Borderless Huawei Music Style Sleep Timer Sheet (matches Screenshot 3 + Arbitrary Custom Time Picker)
       Column({ space: 14 }) {
         // Header Row: 定时关闭 + ×
         Row() {
           Text(this.customOpen ? '自定义定时关闭' : '定时关闭')
             .fontSize(21)
             .fontWeight(FontWeight.Bold)
-            .fontColor(TEXT);
+            .fontColor(this.t().text);
           Blank();
           Row() {
-            SymbolGlyph($r('sys.symbol.xmark')).fontSize(16).fontColor([TEXT]);
+            SymbolGlyph($r('sys.symbol.xmark')).fontSize(16).fontColor([this.t().text]);
           }
           .width(34)
           .height(34)
           .borderRadius(17)
           .justifyContent(FlexAlign.Center)
-          .backgroundColor('#28FFFFFF')
+          .backgroundColor(this.t().closeBtnBg)
           .accessibilityText('关闭定时设置')
           .onClick(() => this.onClose());
         }
@@ -384,11 +398,11 @@ export struct SleepTimerSheet {
               Text(this.headerStatusTitle())
                 .fontSize(17)
                 .fontWeight(FontWeight.Bold)
-                .fontColor(this.sleepMinutes !== 0 ? MINT : TEXT)
+                .fontColor(this.sleepMinutes !== 0 ? this.t().accent : this.t().text)
                 .layoutWeight(1);
 
               Toggle({ type: ToggleType.Switch, isOn: this.sleepMinutes !== 0 })
-                .selectedColor(MINT)
+                .selectedColor(this.t().accent)
                 .switchPointColor('#FFFFFF')
                 .onChange((isOn: boolean) => {
                   if (isOn) {
@@ -410,13 +424,13 @@ export struct SleepTimerSheet {
                   Text(preset.label)
                     .fontSize(preset.minutes === -1 ? 13 : 14)
                     .fontWeight(this.sleepMinutes === preset.minutes ? FontWeight.Bold : FontWeight.Medium)
-                    .fontColor(this.sleepMinutes === preset.minutes ? DARK : TEXT);
+                    .fontColor(this.sleepMinutes === preset.minutes ? this.t().onAccent : this.t().text);
                 }
                 .width(44)
                 .height(44)
                 .borderRadius(22)
                 .justifyContent(FlexAlign.Center)
-                .backgroundColor(this.sleepMinutes === preset.minutes ? MINT : PILL_BG)
+                .backgroundColor(this.sleepMinutes === preset.minutes ? this.t().accent : this.t().surfaceAlt)
                 .onClick(() => {
                   if (this.sleepMinutes === preset.minutes) {
                     this.onSetSleepTimer(0);
@@ -434,8 +448,8 @@ export struct SleepTimerSheet {
               Text('自定义')
                 .fontSize(14)
                 .fontWeight(FontWeight.Medium)
-                .fontColor('#DCE6DF');
-              SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(13).fontColor([MUTED]);
+                .fontColor(this.t().textSecondary);
+              SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(13).fontColor([this.t().muted]);
             }
             .height(32)
             .padding({ left: 16, right: 16 })
@@ -446,7 +460,7 @@ export struct SleepTimerSheet {
           .width('100%')
           .padding({ left: 18, right: 18, top: 18, bottom: 12 })
           .borderRadius(RADIUS_CARD)
-          .backgroundColor(CARD_BG);
+          .backgroundColor(this.t().cardBg);
 
           // Card 2: 播完整首内容再停止
           Row({ space: 12 }) {
@@ -454,29 +468,29 @@ export struct SleepTimerSheet {
               Text('播完整首内容再停止')
                 .fontSize(15)
                 .fontWeight(FontWeight.Medium)
-                .fontColor(TEXT);
+                .fontColor(this.t().text);
               Text('倒计时结束后，会播完整首内容再停止')
                 .fontSize(12)
-                .fontColor(MUTED);
+                .fontColor(this.t().muted);
             }
             .alignItems(HorizontalAlign.Start)
             .layoutWeight(1);
 
             Toggle({ type: ToggleType.Switch, isOn: this.finishTrackBeforeStop })
-              .selectedColor(MINT)
+              .selectedColor(this.t().accent)
               .switchPointColor('#FFFFFF')
               .onChange((isOn: boolean) => this.onToggleFinishTrack(isOn));
           }
           .width('100%')
           .padding({ left: 18, right: 18, top: 16, bottom: 16 })
           .borderRadius(RADIUS_CARD)
-          .backgroundColor(CARD_BG);
+          .backgroundColor(this.t().cardBg);
         } else {
           // Arbitrary Custom Duration Picker (0..23 hours x 0..59 minutes)
           Column({ space: 16 }) {
             Text('滑动选择任意定时关闭时长（支持 1 分钟至 23 小时 59 分钟）')
               .fontSize(12)
-              .fontColor(MUTED)
+              .fontColor(this.t().muted)
               .width('100%');
 
             TextPicker({
@@ -486,10 +500,13 @@ export struct SleepTimerSheet {
               .width('100%')
               .height(176)
               .canLoop(true)
-              .disappearTextStyle({ color: '#559FB0A6', font: { size: 14, weight: FontWeight.Normal } })
-              .textStyle({ color: '#A0B2A8', font: { size: 16, weight: FontWeight.Medium } })
-              .selectedTextStyle({ color: MINT, font: { size: 20, weight: FontWeight.Bold } })
-              .divider({ strokeWidth: 0.8, color: '#24A9EFAD', startMargin: 24, endMargin: 24 })
+              .disappearTextStyle({
+                color: this.isDark ? '#559FB0A6' : '#5564766C',
+                font: { size: 14, weight: FontWeight.Normal }
+              })
+              .textStyle({ color: this.t().muted, font: { size: 16, weight: FontWeight.Medium } })
+              .selectedTextStyle({ color: this.t().accent, font: { size: 20, weight: FontWeight.Bold } })
+              .divider({ strokeWidth: 0.8, color: this.t().accentSoftBg, startMargin: 24, endMargin: 24 })
               .onChange((_: string | string[], index: number | number[]) => {
                 if (Array.isArray(index) && index.length >= 2) {
                   this.pickHours = index[0];
@@ -499,13 +516,13 @@ export struct SleepTimerSheet {
 
             Row({ space: 12 }) {
               Row() {
-                Text('返回').fontSize(14).fontWeight(FontWeight.Medium).fontColor(TEXT);
+                Text('返回').fontSize(14).fontWeight(FontWeight.Medium).fontColor(this.t().text);
               }
               .layoutWeight(1)
               .height(44)
               .borderRadius(22)
               .justifyContent(FlexAlign.Center)
-              .backgroundColor(PILL_BG)
+              .backgroundColor(this.t().surfaceAlt)
               .onClick(() => {
                 this.getUIContext().animateTo({ curve: curves.springMotion(0.36, 0.82) }, () => {
                   this.customOpen = false;
@@ -519,13 +536,13 @@ export struct SleepTimerSheet {
                   : '请选择时长')
                   .fontSize(14)
                   .fontWeight(FontWeight.Bold)
-                  .fontColor(DARK);
+                  .fontColor(this.t().onAccent);
               }
               .layoutWeight(1.5)
               .height(44)
               .borderRadius(22)
               .justifyContent(FlexAlign.Center)
-              .backgroundColor(MINT)
+              .backgroundColor(this.t().accent)
               .opacity(this.pickHours * 60 + this.pickMinutes > 0 ? 1 : 0.45)
               .onClick(() => this.applyCustomPicker());
             }
@@ -534,13 +551,13 @@ export struct SleepTimerSheet {
           .width('100%')
           .padding(18)
           .borderRadius(RADIUS_CARD)
-          .backgroundColor(CARD_BG);
+          .backgroundColor(this.t().cardBg);
         }
       }
       .width('100%')
       .padding({ left: 20, right: 20, top: 20, bottom: Math.max(26, this.navIndicatorHeight + 16) })
       .borderRadius({ topLeft: RADIUS_SHEET, topRight: RADIUS_SHEET, bottomLeft: 0, bottomRight: 0 })
-      .backgroundColor('#F21C2220')
+      .backgroundColor(this.t().sheetBg)
       .clip(true)
       .transition(
         TransitionEffect.asymmetric(

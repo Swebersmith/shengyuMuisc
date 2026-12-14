@@ -5,20 +5,18 @@ import {
   NeteaseAccount,
   NeteaseAuthService
 } from '../music/NeteaseAuth';
+import { getAppTheme, ThemePalette } from './AppTheme';
 import { RADIUS_CARD, RADIUS_PILL, RADIUS_SHEET } from './HdsModifiers';
-
-const BG = '#0E1411';
-const SURFACE = '#18221D';
-const SURFACE_ALT = '#213028';
-const TEXT = '#F1F7F3';
-const MUTED = '#9FB0A6';
-const MINT = '#A9EFAD';
-const DARK = '#0E1F15';
 
 @Component
 export struct NeteaseLoginSheet {
+  @StorageProp('isDarkTheme') private isDark: boolean = true;
   @Prop statusBarHeight: number = 36;
   @Prop navIndicatorHeight: number = 20;
+
+  private t(): ThemePalette {
+    return getAppTheme(this.isDark);
+  }
 
   @State private tab: number = 0; // 0 = 扫码登录, 1 = 官方网页登录 (单机手机推荐)
   @State private qrUrl: string = '';
@@ -211,27 +209,27 @@ export struct NeteaseLoginSheet {
       Column()
         .width('100%')
         .height('100%')
-        .backgroundColor('#76060A08')
+        .backgroundColor(this.t().scrim)
         .onClick(() => this.onClose());
 
       Column({ space: 14 }) {
         // Header
         Row({ space: 10 }) {
           Column({ space: 3 }) {
-            Text('登录网易云音乐').fontSize(20).fontWeight(FontWeight.Bold).fontColor(TEXT);
+            Text('登录网易云音乐').fontSize(20).fontWeight(FontWeight.Bold).fontColor(this.t().text);
             Text('登录后红心收藏将实时同步至你的网易云「我喜欢的音乐」')
               .fontSize(12)
-              .fontColor(MUTED);
+              .fontColor(this.t().muted);
           }.alignItems(HorizontalAlign.Start).layoutWeight(1);
 
           Row() {
-            SymbolGlyph($r('sys.symbol.xmark')).fontSize(16).fontColor([TEXT]);
+            SymbolGlyph($r('sys.symbol.xmark')).fontSize(16).fontColor([this.t().text]);
           }
           .width(34)
           .height(34)
           .borderRadius(17)
           .justifyContent(FlexAlign.Center)
-          .backgroundColor(SURFACE_ALT)
+          .backgroundColor(this.t().closeBtnBg)
           .accessibilityText('关闭登录面板')
           .onClick(() => this.onClose());
         }.width('100%');
@@ -243,32 +241,32 @@ export struct NeteaseLoginSheet {
             .height(36)
             .fontSize(13)
             .fontWeight(this.tab === 0 ? FontWeight.Bold : FontWeight.Medium)
-            .fontColor(this.tab === 0 ? DARK : MUTED)
-            .backgroundColor(this.tab === 0 ? MINT : 'transparent')
+            .fontColor(this.tab === 0 ? this.t().onAccent : this.t().muted)
+            .backgroundColor(this.tab === 0 ? this.t().accent : 'transparent')
             .onClick(() => this.switchTab(0));
           Button('网页登录（推荐本机）', { type: ButtonType.Capsule, stateEffect: false })
             .layoutWeight(1)
             .height(36)
             .fontSize(13)
             .fontWeight(this.tab === 1 ? FontWeight.Bold : FontWeight.Medium)
-            .fontColor(this.tab === 1 ? DARK : MUTED)
-            .backgroundColor(this.tab === 1 ? MINT : 'transparent')
+            .fontColor(this.tab === 1 ? this.t().onAccent : this.t().muted)
+            .backgroundColor(this.tab === 1 ? this.t().accent : 'transparent')
             .onClick(() => this.switchTab(1));
         }
         .width('100%')
         .padding(4)
         .borderRadius(RADIUS_PILL)
-        .backgroundColor('#121B17');
+        .backgroundColor(this.t().surfaceInset);
 
         if (this.errorText) {
           Text(this.errorText)
             .fontSize(12)
-            .fontColor('#FFD2A9')
+            .fontColor(this.t().warnText)
             .lineHeight(18)
             .width('100%')
             .padding({ left: 12, right: 12, top: 8, bottom: 8 })
             .borderRadius(12)
-            .backgroundColor('#2B2017');
+            .backgroundColor(this.isDark ? '#2B2017' : '#FFF4E4');
         }
 
         if (this.tab === 0) {
@@ -282,28 +280,29 @@ export struct NeteaseLoginSheet {
                     .color('#111111')
                     .backgroundColor('#FFFFFF');
                 } else {
-                  LoadingProgress().width(36).height(36).color(DARK);
+                  LoadingProgress().width(36).height(36).color(this.t().accent);
                 }
               }
               .width(208)
               .height(208)
               .borderRadius(RADIUS_CARD)
               .justifyContent(FlexAlign.Center)
-              .backgroundColor('#FFFFFF');
+              .backgroundColor('#FFFFFF')
+              .border(this.isDark ? { width: 0 } : { width: 1, color: this.t().line });
 
               if (this.qrExpired || this.verifying) {
                 Column({ space: 8 }) {
                   if (this.verifying) {
-                    LoadingProgress().width(30).height(30).color(MINT);
-                    Text('正在同步账号…').fontSize(12).fontColor(TEXT);
+                    LoadingProgress().width(30).height(30).color(this.t().accent);
+                    Text('正在同步账号…').fontSize(12).fontColor('#F1F7F3');
                   } else {
-                    Text('二维码已失效').fontSize(13).fontWeight(FontWeight.Bold).fontColor(TEXT);
+                    Text('二维码已失效').fontSize(13).fontWeight(FontWeight.Bold).fontColor('#F1F7F3');
                     Button('刷新二维码', { type: ButtonType.Capsule })
                       .height(32)
                       .fontSize(12)
                       .fontWeight(FontWeight.Bold)
-                      .fontColor(DARK)
-                      .backgroundColor(MINT)
+                      .fontColor(this.t().onAccent)
+                      .backgroundColor(this.t().accent)
                       .onClick(() => this.startQrFlow());
                   }
                 }
@@ -324,18 +323,18 @@ export struct NeteaseLoginSheet {
                     .borderRadius(17)
                     .objectFit(ImageFit.Cover);
                 }
-                Text(this.qrStatusText).fontSize(13).fontWeight(FontWeight.Medium).fontColor(MINT);
+                Text(this.qrStatusText).fontSize(13).fontWeight(FontWeight.Medium).fontColor(this.t().accent);
               }.alignItems(VerticalAlign.Center);
             } else {
               Text(this.qrStatusText)
                 .fontSize(13)
-                .fontColor(TEXT)
+                .fontColor(this.t().text)
                 .textAlign(TextAlign.Center);
             }
 
             Text('提示：若只有当前一部手机，可截图后在网易云音乐 App 扫一扫，或直接切换上方「网页登录」用手机号验证码登录。')
               .fontSize(11)
-              .fontColor(MUTED)
+              .fontColor(this.t().muted)
               .lineHeight(17)
               .textAlign(TextAlign.Center)
               .padding({ left: 8, right: 8 });
@@ -344,15 +343,15 @@ export struct NeteaseLoginSheet {
               Button('刷新二维码', { type: ButtonType.Capsule })
                 .height(36)
                 .fontSize(13)
-                .fontColor(TEXT)
-                .backgroundColor(SURFACE_ALT)
+                .fontColor(this.t().text)
+                .backgroundColor(this.t().surfaceAlt)
                 .onClick(() => this.startQrFlow());
               Button('改用网页登录', { type: ButtonType.Capsule })
                 .height(36)
                 .fontSize(13)
                 .fontWeight(FontWeight.Bold)
-                .fontColor(DARK)
-                .backgroundColor(MINT)
+                .fontColor(this.t().onAccent)
+                .backgroundColor(this.t().accent)
                 .onClick(() => this.switchTab(1));
             }
           }
@@ -377,26 +376,26 @@ export struct NeteaseLoginSheet {
                   this.tryReadWebCookie(false);
                 });
               if (this.webLoading) {
-                LoadingProgress().width(32).height(32).color(MINT);
+                LoadingProgress().width(32).height(32).color(this.t().accent);
               }
             }
             .width('100%')
             .height(390)
             .borderRadius(RADIUS_CARD)
             .clip(true)
-            .backgroundColor('#121B17');
+            .backgroundColor(this.t().surfaceInset);
 
             Row({ space: 10 }) {
               Text('登录完成后会自动识别账号，也可手动点击同步')
                 .fontSize(11)
-                .fontColor(MUTED)
+                .fontColor(this.t().muted)
                 .layoutWeight(1);
               Button(this.verifying ? '同步中…' : '我已登录，同步', { type: ButtonType.Capsule })
                 .height(34)
                 .fontSize(12)
                 .fontWeight(FontWeight.Bold)
-                .fontColor(DARK)
-                .backgroundColor(MINT)
+                .fontColor(this.t().onAccent)
+                .backgroundColor(this.t().accent)
                 .enabled(!this.verifying)
                 .onClick(() => this.tryReadWebCookie(true));
             }.width('100%').alignItems(VerticalAlign.Center);
@@ -406,7 +405,7 @@ export struct NeteaseLoginSheet {
       .width('100%')
       .padding({ left: 18, right: 18, top: 18, bottom: Math.max(20, this.navIndicatorHeight + 12) })
       .borderRadius({ topLeft: RADIUS_SHEET, topRight: RADIUS_SHEET })
-      .backgroundColor(SURFACE)
+      .backgroundColor(this.t().sheetBg)
       .transition(
         TransitionEffect.asymmetric(
           TransitionEffect.OPACITY.combine(TransitionEffect.translate({ y: 40 }))

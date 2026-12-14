@@ -1,18 +1,12 @@
 import { curves } from '@kit.ArkUI';
 import { resizeNeteaseCover, Song, toLxPlatformId } from '../music/Songs';
 import { officialSharePlatformName } from '../music/SystemActions';
+import { getAppTheme, ThemePalette } from './AppTheme';
 import { RADIUS_CARD, RADIUS_ROW_COVER, RADIUS_SHEET } from './HdsModifiers';
-
-const SURFACE_CARD = '#1B2520';
-const SURFACE_ALT = '#26342D';
-const TEXT = '#F3F7F4';
-const MUTED = '#9FB0A6';
-const MINT = '#A9EFAD';
-const QQ_ACCENT = '#9EE8E5';
-const DARK = '#0E1F15';
 
 @Component
 export struct ShareSongSheet {
+  @StorageProp('isDarkTheme') private isDark: boolean = true;
   @Prop song?: Song = undefined;
   @Prop coverUrl: string = '';
   @Prop shareDomain: string = 'symusic.531741.xyz';
@@ -23,21 +17,25 @@ export struct ShareSongSheet {
   onShareOfficial: (copyOnly: boolean) => void = () => {};
   onShareSoundIsle: (copyOnly: boolean) => void = () => {};
 
+  private t(): ThemePalette {
+    return getAppTheme(this.isDark);
+  }
+
   private platformAccent(): string {
     const plat = toLxPlatformId(this.song?.source ?? '');
     if (plat === 'tx') {
-      return QQ_ACCENT;
+      return this.t().qqAccent;
     }
     if (plat === 'kg') {
-      return '#98CFFF';
+      return this.isDark ? '#98CFFF' : '#1E73C8';
     }
     if (plat === 'kw') {
-      return '#FFD68A';
+      return this.isDark ? '#FFD68A' : '#C47E14';
     }
     if (plat === 'mg') {
-      return '#F5B8C8';
+      return this.isDark ? '#F5B8C8' : '#C6476B';
     }
-    return MINT;
+    return this.t().accent;
   }
 
   private officialName(): string {
@@ -49,7 +47,7 @@ export struct ShareSongSheet {
       Column()
         .width('100%')
         .height('100%')
-        .backgroundColor('#7A060A08')
+        .backgroundColor(this.t().scrim)
         .onClick(() => {
           if (!this.generating) {
             this.onClose();
@@ -65,7 +63,7 @@ export struct ShareSongSheet {
               .height(48)
               .borderRadius(RADIUS_ROW_COVER)
               .linearGradient({ angle: 135, colors: [['#2A4F3A', 0], ['#16261F', 1]] });
-            SymbolGlyph($r('sys.symbol.music')).fontSize(20).fontColor([MINT]);
+            SymbolGlyph($r('sys.symbol.music')).fontSize(20).fontColor([this.t().accent]);
             if (this.coverUrl || this.song?.coverUrl) {
               Image(resizeNeteaseCover(this.coverUrl || this.song?.coverUrl || '', 200))
                 .width(48)
@@ -84,12 +82,12 @@ export struct ShareSongSheet {
             Text(this.song?.title || '分享歌曲')
               .fontSize(17)
               .fontWeight(FontWeight.Bold)
-              .fontColor(TEXT)
+              .fontColor(this.t().text)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis });
             Text((this.song?.artist || '') + (this.song?.album ? ' · ' + this.song.album : ''))
               .fontSize(12)
-              .fontColor(MUTED)
+              .fontColor(this.t().muted)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis });
           }
@@ -97,23 +95,23 @@ export struct ShareSongSheet {
           .layoutWeight(1);
 
           Row() {
-            SymbolGlyph($r('sys.symbol.xmark')).fontSize(16).fontColor([TEXT]);
+            SymbolGlyph($r('sys.symbol.xmark')).fontSize(16).fontColor([this.t().text]);
           }
           .width(34)
           .height(34)
           .borderRadius(17)
           .justifyContent(FlexAlign.Center)
-          .backgroundColor('#28FFFFFF')
+          .backgroundColor(this.t().closeBtnBg)
           .accessibilityText('关闭分享菜单')
           .onClick(() => this.onClose());
         }
         .width('100%');
 
-        // Option 1: Official Platform Share (dynamically matches NetEase / QQ / Kugou / Kuwo / Migu!)
+        // Option 1: Official Platform Share
         Column({ space: 11 }) {
           Row({ space: 11 }) {
             Row() {
-              SymbolGlyph($r('sys.symbol.music_fill')).fontSize(20).fontColor([DARK]);
+              SymbolGlyph($r('sys.symbol.music_fill')).fontSize(20).fontColor([this.t().onAccent]);
             }
             .width(40)
             .height(40)
@@ -126,18 +124,18 @@ export struct ShareSongSheet {
                 Text(this.officialName() + '官方分享')
                   .fontSize(15)
                   .fontWeight(FontWeight.Bold)
-                  .fontColor(TEXT);
+                  .fontColor(this.t().text);
                 Text('官方链接')
                   .fontSize(10)
                   .fontWeight(FontWeight.Medium)
                   .fontColor(this.platformAccent())
                   .padding({ left: 6, right: 6, top: 2, bottom: 2 })
                   .borderRadius(6)
-                  .backgroundColor('#1EFFFFFF');
+                  .backgroundColor(this.t().accentSoftBg);
               }
               Text('发送' + this.officialName() + '官方单曲链接，好友可直接跳转原平台打开')
                 .fontSize(12)
-                .fontColor(MUTED)
+                .fontColor(this.t().muted)
                 .maxLines(2);
             }
             .alignItems(HorizontalAlign.Start)
@@ -152,7 +150,7 @@ export struct ShareSongSheet {
               .height(36)
               .fontSize(13)
               .fontWeight(FontWeight.Bold)
-              .fontColor(DARK)
+              .fontColor(this.t().onAccent)
               .backgroundColor(this.platformAccent())
               .enabled(!this.generating)
               .onClick(() => this.onShareOfficial(false));
@@ -162,8 +160,8 @@ export struct ShareSongSheet {
               .padding({ left: 16, right: 16 })
               .fontSize(12)
               .fontWeight(FontWeight.Medium)
-              .fontColor(TEXT)
-              .backgroundColor(SURFACE_ALT)
+              .fontColor(this.t().text)
+              .backgroundColor(this.t().surfaceAlt)
               .enabled(!this.generating)
               .onClick(() => this.onShareOfficial(true));
           }.width('100%');
@@ -171,43 +169,43 @@ export struct ShareSongSheet {
         .width('100%')
         .padding(14)
         .borderRadius(RADIUS_CARD)
-        .backgroundColor(SURFACE_CARD);
+        .backgroundColor(this.t().cardBg);
 
-        // Option 2: SoundIsle Web Player Share (Cloudflare Worker at symusic.531741.xyz)
+        // Option 2: SoundIsle Web Player Share
         Column({ space: 11 }) {
           Row({ space: 11 }) {
             Row() {
               if (this.generating) {
-                LoadingProgress().width(20).height(20).color(DARK);
+                LoadingProgress().width(20).height(20).color(this.t().onAccent);
               } else {
-                SymbolGlyph($r('sys.symbol.share')).fontSize(19).fontColor([DARK]);
+                SymbolGlyph($r('sys.symbol.share')).fontSize(19).fontColor([this.t().onAccent]);
               }
             }
             .width(40)
             .height(40)
             .borderRadius(13)
             .justifyContent(FlexAlign.Center)
-            .backgroundColor(MINT);
+            .backgroundColor(this.t().accent);
 
             Column({ space: 3 }) {
               Row({ space: 6 }) {
                 Text('声屿Music 分享')
                   .fontSize(15)
                   .fontWeight(FontWeight.Bold)
-                  .fontColor(TEXT);
+                  .fontColor(this.t().text);
                 Text('封面 · 歌词 · 在线听')
                   .fontSize(10)
                   .fontWeight(FontWeight.Bold)
-                  .fontColor(DARK)
+                  .fontColor(this.t().onAccent)
                   .padding({ left: 6, right: 6, top: 2, bottom: 2 })
                   .borderRadius(6)
-                  .backgroundColor(MINT);
+                  .backgroundColor(this.t().accent);
               }
               Text(this.generating
                 ? '正在提取音频与同步歌词并生成分享页…'
                 : ('生成 ' + this.shareDomain + ' 专属网页播放页，支持封面、歌词与试听'))
                 .fontSize(12)
-                .fontColor(this.generating ? MINT : MUTED)
+                .fontColor(this.generating ? this.t().accent : this.t().muted)
                 .maxLines(2);
             }
             .alignItems(HorizontalAlign.Start)
@@ -222,8 +220,8 @@ export struct ShareSongSheet {
               .height(36)
               .fontSize(13)
               .fontWeight(FontWeight.Bold)
-              .fontColor(DARK)
-              .backgroundColor(MINT)
+              .fontColor(this.t().onAccent)
+              .backgroundColor(this.t().accent)
               .enabled(!this.generating)
               .onClick(() => this.onShareSoundIsle(false));
 
@@ -232,8 +230,8 @@ export struct ShareSongSheet {
               .padding({ left: 16, right: 16 })
               .fontSize(12)
               .fontWeight(FontWeight.Medium)
-              .fontColor(TEXT)
-              .backgroundColor(SURFACE_ALT)
+              .fontColor(this.t().text)
+              .backgroundColor(this.t().surfaceAlt)
               .enabled(!this.generating)
               .onClick(() => this.onShareSoundIsle(true));
           }.width('100%');
@@ -241,13 +239,13 @@ export struct ShareSongSheet {
         .width('100%')
         .padding(14)
         .borderRadius(RADIUS_CARD)
-        .backgroundColor(SURFACE_CARD)
-        .border({ width: 1, color: '#38A9EFAD' });
+        .backgroundColor(this.t().cardBg)
+        .border({ width: 1, color: this.t().accentSoftBg });
       }
       .width('100%')
       .padding({ left: 20, right: 20, top: 20, bottom: Math.max(24, this.navIndicatorHeight + 16) })
       .borderRadius({ topLeft: RADIUS_SHEET, topRight: RADIUS_SHEET, bottomLeft: 0, bottomRight: 0 })
-      .backgroundColor('#F21C2220')
+      .backgroundColor(this.t().sheetBg)
       .clip(true)
       .transition(
         TransitionEffect.asymmetric(

@@ -2,21 +2,19 @@ import { curves } from '@kit.ArkUI';
 import { audio, AVVolumePanel } from '@kit.AudioKit';
 import { AVCastPicker, AVCastPickerColorMode, AVCastPickerStyle } from '@kit.AVSessionKit';
 import { deviceInfo } from '@kit.BasicServicesKit';
+import { getAppTheme, ThemePalette } from './AppTheme';
 import { RADIUS_CARD, RADIUS_SHEET } from './HdsModifiers';
-
-const SHEET_BG = '#F0222625';
-const CARD_BG = '#2E3432';
-const SEGMENT_BG = '#242928';
-const ACTIVE_TILE_BG = '#33A9EFAD';
-const TEXT = '#F3F7F4';
-const MUTED = '#9EA8A3';
-const MINT = '#A9EFAD';
 
 @Component
 export struct CastCollaborationSheet {
+  @StorageProp('isDarkTheme') private isDark: boolean = true;
   @Prop navIndicatorHeight: number = 20;
   onClose: () => void = () => {};
   onNotify: (message: string) => void = () => {};
+
+  private t(): ThemePalette {
+    return getAppTheme(this.isDark);
+  }
 
   @State private outputDeviceName: string = '手机扬声器';
   @State private outputDeviceType: number = audio.DeviceType.SPEAKER;
@@ -176,29 +174,29 @@ export struct CastCollaborationSheet {
       Row() {
         SymbolGlyph($r('sys.symbol.music_note_radiowaves_left_and_right'))
           .fontSize(20)
-          .fontColor(['#E8F0EC']);
+          .fontColor([this.t().text]);
       }
       .width(34)
       .height(34)
       .borderRadius(17)
       .justifyContent(FlexAlign.Center)
-      .backgroundColor('#1EFFFFFF');
+      .backgroundColor(this.t().surfaceAlt);
 
       Text('音频投播')
         .fontSize(16)
         .fontWeight(FontWeight.Medium)
-        .fontColor(TEXT)
+        .fontColor(this.t().text)
         .layoutWeight(1);
 
       SymbolGlyph($r('sys.symbol.chevron_right'))
         .fontSize(15)
-        .fontColor([MUTED]);
+        .fontColor([this.t().muted]);
     }
     .width('100%')
     .height(58)
     .padding({ left: 14, right: 14 })
     .borderRadius(RADIUS_CARD)
-    .backgroundColor(CARD_BG)
+    .backgroundColor(this.t().cardBg)
     .alignItems(VerticalAlign.Center);
   }
 
@@ -207,17 +205,17 @@ export struct CastCollaborationSheet {
     Column({ space: 6 }) {
       SymbolGlyph(icon)
         .fontSize(22)
-        .fontColor([this.spatialUiMode === mode ? MINT : '#C6D0CB']);
+        .fontColor([this.spatialUiMode === mode ? this.t().accent : this.t().textSecondary]);
       Text(label)
         .fontSize(12)
         .fontWeight(this.spatialUiMode === mode ? FontWeight.Medium : FontWeight.Normal)
-        .fontColor(this.spatialUiMode === mode ? MINT : MUTED);
+        .fontColor(this.spatialUiMode === mode ? this.t().accent : this.t().muted);
     }
     .layoutWeight(1)
     .height(70)
     .justifyContent(FlexAlign.Center)
     .borderRadius(14)
-    .backgroundColor(this.spatialUiMode === mode ? ACTIVE_TILE_BG : 'transparent')
+    .backgroundColor(this.spatialUiMode === mode ? this.t().accentSoftBg : 'transparent')
     .onClick(() => this.handleSpatialSelect(mode));
   }
 
@@ -235,11 +233,11 @@ export struct CastCollaborationSheet {
           .hitTestBehavior(HitTestMode.None);
       }
 
-      // Clean dim scrim (NO backdropBlur so closing NEVER flashes a lingering full-screen glass veil!)
+      // Clean dim scrim
       Column()
         .width('100%')
         .height('100%')
-        .backgroundColor('#76060A08')
+        .backgroundColor(this.t().scrim)
         .onClick(() => this.onClose());
 
       Column({ space: 14 }) {
@@ -248,19 +246,19 @@ export struct CastCollaborationSheet {
           Text('投播与协同')
             .fontSize(20)
             .fontWeight(FontWeight.Bold)
-            .fontColor(TEXT)
+            .fontColor(this.t().text)
             .layoutWeight(1);
 
           Row() {
             SymbolGlyph($r('sys.symbol.questionmark_circle'))
               .fontSize(19)
-              .fontColor(['#D8E2DC']);
+              .fontColor([this.t().textSecondary]);
           }
           .width(34)
           .height(34)
           .borderRadius(17)
           .justifyContent(FlexAlign.Center)
-          .backgroundColor('#24FFFFFF')
+          .backgroundColor(this.t().closeBtnBg)
           .accessibilityText('投播与协同说明')
           .onClick(() => {
             this.helpVisible = !this.helpVisible;
@@ -269,13 +267,13 @@ export struct CastCollaborationSheet {
           Row() {
             SymbolGlyph($r('sys.symbol.xmark'))
               .fontSize(16)
-              .fontColor(['#D8E2DC']);
+              .fontColor([this.t().text]);
           }
           .width(34)
           .height(34)
           .borderRadius(17)
           .justifyContent(FlexAlign.Center)
-          .backgroundColor('#24FFFFFF')
+          .backgroundColor(this.t().closeBtnBg)
           .accessibilityText('关闭投播与协同')
           .onClick(() => this.onClose());
         }
@@ -286,26 +284,26 @@ export struct CastCollaborationSheet {
           Text('音频投播与设备音量已接入鸿蒙官方 AVSession AVCastPicker 与 AudioKit AVVolumePanel；空间音频状态实时同步系统检测结果，固件模式切换受系统权限限制，需在控制中心或蓝牙设置中调整。')
             .fontSize(12)
             .lineHeight(18)
-            .fontColor('#B8C6BE')
+            .fontColor(this.t().textSecondary)
             .padding(12)
             .borderRadius(12)
-            .backgroundColor('#232A27')
+            .backgroundColor(this.t().surfaceInset)
             .width('100%');
         }
 
-        // Section 1: 音频投播 (Official AVCastPicker wrapped across the full card)
+        // Section 1: 音频投播
         Column({ space: 8 }) {
           Text('音频投播')
             .fontSize(13)
-            .fontColor(MUTED)
+            .fontColor(this.t().muted)
             .padding({ left: 4 });
 
           Stack() {
             AVCastPicker({
-              normalColor: TEXT,
-              activeColor: MINT,
+              normalColor: this.t().text,
+              activeColor: this.t().accent,
               pickerStyle: AVCastPickerStyle.STYLE_PANEL,
-              colorMode: AVCastPickerColorMode.DARK,
+              colorMode: this.isDark ? AVCastPickerColorMode.DARK : AVCastPickerColorMode.LIGHT,
               sessionType: 'audio',
               customPicker: (): void => this.castRowBuilder()
             })
@@ -318,11 +316,11 @@ export struct CastCollaborationSheet {
         .width('100%')
         .alignItems(HorizontalAlign.Start);
 
-        // Section 2: 设备协同 (Real AudioRoutingManager device + Real AVVolumePanel volume control)
+        // Section 2: 设备协同
         Column({ space: 8 }) {
           Text('设备协同')
             .fontSize(13)
-            .fontColor(MUTED)
+            .fontColor(this.t().muted)
             .padding({ left: 4 });
 
           Column({ space: 16 }) {
@@ -330,24 +328,24 @@ export struct CastCollaborationSheet {
               Row() {
                 SymbolGlyph(this.deviceSymbol())
                   .fontSize(22)
-                  .fontColor([this.isWirelessDevice() ? MINT : TEXT]);
+                  .fontColor([this.isWirelessDevice() ? this.t().accent : this.t().text]);
               }
               .width(36)
               .height(36)
               .borderRadius(18)
               .justifyContent(FlexAlign.Center)
-              .backgroundColor('#1CFFFFFF');
+              .backgroundColor(this.t().surfaceAlt);
 
               Column({ space: 3 }) {
                 Text((this.isWirelessDevice() ? '已协同：' : '当前输出：') + this.outputDeviceName)
                   .fontSize(16)
                   .fontWeight(FontWeight.Medium)
-                  .fontColor(TEXT)
+                  .fontColor(this.t().text)
                   .maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis });
                 Text(this.isWirelessDevice() ? '便捷操控 高清聆听' : '点击上方「音频投播」切换耳机或音箱')
                   .fontSize(12)
-                  .fontColor(MUTED)
+                  .fontColor(this.t().muted)
                   .maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis });
               }
@@ -361,7 +359,7 @@ export struct CastCollaborationSheet {
             Row({ space: 10 }) {
               SymbolGlyph($r('sys.symbol.speaker_wave_1'))
                 .fontSize(18)
-                .fontColor([MUTED]);
+                .fontColor([this.t().muted]);
 
               Slider({
                 value: this.volumeLevel,
@@ -373,9 +371,9 @@ export struct CastCollaborationSheet {
                 .layoutWeight(1)
                 .trackThickness(14)
                 .blockSize({ width: 14, height: 14 })
-                .blockColor('#F5FFFFFF')
-                .trackColor('#3DFFFFFF')
-                .selectedColor(MINT)
+                .blockColor('#FFFFFF')
+                .trackColor(this.isDark ? '#3DFFFFFF' : '#24111C16')
+                .selectedColor(this.t().accent)
                 .accessibilityText('媒体音量')
                 .onChange((val: number, mode: SliderChangeMode) => {
                   const rounded = Math.max(this.minVolume, Math.min(this.maxVolume, Math.round(val)));
@@ -387,7 +385,7 @@ export struct CastCollaborationSheet {
 
               SymbolGlyph($r('sys.symbol.speaker_wave_3'))
                 .fontSize(18)
-                .fontColor([MUTED]);
+                .fontColor([this.t().muted]);
             }
             .width('100%')
             .alignItems(VerticalAlign.Center);
@@ -395,22 +393,22 @@ export struct CastCollaborationSheet {
           .width('100%')
           .padding({ left: 16, right: 16, top: 16, bottom: 14 })
           .borderRadius(RADIUS_CARD)
-          .backgroundColor(CARD_BG);
+          .backgroundColor(this.t().cardBg);
         }
         .width('100%')
         .alignItems(HorizontalAlign.Start);
 
-        // Section 3: 声音 -> 高清空间音频 (Live system spatialization status + 3-segment selector)
+        // Section 3: 声音 -> 高清空间音频
         Column({ space: 8 }) {
           Row() {
             Text('声音')
               .fontSize(13)
-              .fontColor(MUTED)
+              .fontColor(this.t().muted)
               .padding({ left: 4 });
             Blank();
             Text(this.spatialEnabled ? '系统空间音频已开启' : (this.spatialSupported ? '设备支持空间音频' : '系统控制中心可调'))
               .fontSize(11)
-              .fontColor(this.spatialEnabled ? MINT : MUTED);
+              .fontColor(this.spatialEnabled ? this.t().accent : this.t().muted);
           }
           .width('100%');
 
@@ -418,7 +416,7 @@ export struct CastCollaborationSheet {
             Text('高清空间音频')
               .fontSize(16)
               .fontWeight(FontWeight.Medium)
-              .fontColor(TEXT)
+              .fontColor(this.t().text)
               .width('100%');
 
             Row({ space: 4 }) {
@@ -429,12 +427,12 @@ export struct CastCollaborationSheet {
             .width('100%')
             .padding(4)
             .borderRadius(16)
-            .backgroundColor(SEGMENT_BG);
+            .backgroundColor(this.t().surfaceInset);
           }
           .width('100%')
           .padding({ left: 16, right: 16, top: 16, bottom: 16 })
           .borderRadius(RADIUS_CARD)
-          .backgroundColor(CARD_BG);
+          .backgroundColor(this.t().cardBg);
         }
         .width('100%')
         .alignItems(HorizontalAlign.Start);
@@ -442,7 +440,7 @@ export struct CastCollaborationSheet {
       .width('100%')
       .padding({ left: 18, right: 18, top: 20, bottom: Math.max(24, this.navIndicatorHeight + 16) })
       .borderRadius({ topLeft: RADIUS_SHEET, topRight: RADIUS_SHEET, bottomLeft: 0, bottomRight: 0 })
-      .backgroundColor(SHEET_BG)
+      .backgroundColor(this.t().sheetBg)
       .clip(true)
       .transition(
         TransitionEffect.asymmetric(

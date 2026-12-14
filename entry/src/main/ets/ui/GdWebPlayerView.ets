@@ -23,18 +23,9 @@ import {
   WebSheetImportPayload,
   WebSheetSummary
 } from '../music/WebAudioBridge';
+import { getAppTheme, ThemePalette } from './AppTheme';
 import { RADIUS_CARD, RADIUS_PILL } from './HdsModifiers';
 
-const BG = '#0E1411';
-const PANEL_BG = '#121B17';
-const CARD_BG = '#1A2620';
-const SURFACE = '#151F1A';
-const SURFACE_BTN = '#22312A';
-const LINE = '#26362E';
-const TEXT = '#F1F7F3';
-const MUTED = '#9FB0A6';
-const MINT = '#A9EFAD';
-const DARK = '#0E1F15';
 const HEADER_HEIGHT = 54;
 
 class WebAvSessionModifier implements AttributeModifier<WebAttribute> {
@@ -84,6 +75,7 @@ function webSourceBadge(trackId: string): string {
 
 @Component
 export struct GdWebPlayerView {
+  @StorageProp('isDarkTheme') private isDark: boolean = true;
   @Prop initialUrl: string = 'https://music.gdstudio.org/';
   @Prop statusBarHeight: number = 42;
   @Prop navIndicatorHeight: number = 20;
@@ -577,18 +569,22 @@ export struct GdWebPlayerView {
     return '内置网页听歌 · 实况窗与锁屏已就绪';
   }
 
+  private t(): ThemePalette {
+    return getAppTheme(this.isDark);
+  }
+
   @Builder
   private castPickerGlyph() {
     Row() {
       SymbolGlyph($r('sys.symbol.music_note_radiowaves_left_and_right'))
         .fontSize(17)
-        .fontColor([this.avSessionLinked ? MINT : TEXT]);
+        .fontColor([this.avSessionLinked ? this.t().accent : this.t().text]);
     }
     .width(34)
     .height(34)
     .borderRadius(17)
     .justifyContent(FlexAlign.Center)
-    .backgroundColor(SURFACE_BTN);
+    .backgroundColor(this.t().surfaceAlt);
   }
 
   @Builder
@@ -597,25 +593,25 @@ export struct GdWebPlayerView {
       Row() {
         SymbolGlyph(icon)
           .fontSize(18)
-          .fontColor([!enabled ? '#566960' : (active ? DARK : MINT)]);
+          .fontColor([!enabled ? this.t().muted : (active ? this.t().onAccent : this.t().accent)]);
       }
       .width(36)
       .height(36)
       .borderRadius(12)
       .justifyContent(FlexAlign.Center)
-      .backgroundColor(!enabled ? '#17201C' : (active ? MINT : '#203028'));
+      .backgroundColor(!enabled ? this.t().surfaceInset : (active ? this.t().accent : this.t().accentSoftBg));
 
       Text(label)
         .fontSize(11)
         .fontWeight(FontWeight.Medium)
-        .fontColor(!enabled ? '#62756C' : (active ? MINT : '#DCE6E0'))
+        .fontColor(!enabled ? this.t().muted : (active ? this.t().accent : this.t().textSecondary))
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis });
     }
     .layoutWeight(1)
     .padding({ top: 10, bottom: 10, left: 4, right: 4 })
     .borderRadius(RADIUS_CARD)
-    .backgroundColor(CARD_BG)
+    .backgroundColor(this.t().cardBg)
     .opacity(enabled ? 1 : 0.65)
     .onClick(() => {
       if (enabled) {
@@ -633,35 +629,35 @@ export struct GdWebPlayerView {
           Text('歌曲信息')
             .fontSize(12)
             .fontWeight(this.infoTab === 0 ? FontWeight.Bold : FontWeight.Medium)
-            .fontColor(this.infoTab === 0 ? DARK : MUTED)
+            .fontColor(this.infoTab === 0 ? this.t().onAccent : this.t().muted)
             .padding({ left: 11, right: 11, top: 5, bottom: 5 })
             .borderRadius(13)
-            .backgroundColor(this.infoTab === 0 ? MINT : 'transparent')
+            .backgroundColor(this.infoTab === 0 ? this.t().accent : 'transparent')
             .onClick(() => this.switchInfoTab(0));
 
           Text(this.parsedLyrics.length > 0 ? '同步歌词' : '歌词')
             .fontSize(12)
             .fontWeight(this.infoTab === 1 ? FontWeight.Bold : FontWeight.Medium)
-            .fontColor(this.infoTab === 1 ? DARK : MUTED)
+            .fontColor(this.infoTab === 1 ? this.t().onAccent : this.t().muted)
             .padding({ left: 11, right: 11, top: 5, bottom: 5 })
             .borderRadius(13)
-            .backgroundColor(this.infoTab === 1 ? MINT : 'transparent')
+            .backgroundColor(this.infoTab === 1 ? this.t().accent : 'transparent')
             .onClick(() => this.switchInfoTab(1));
         }
         .padding(2)
         .borderRadius(15)
-        .backgroundColor(CARD_BG);
+        .backgroundColor(this.t().cardBg);
 
         Blank();
 
         Row({ space: 4 }) {
-          SymbolGlyph($r('sys.symbol.chevron_down')).fontSize(12).fontColor([MUTED]);
-          Text('全屏网页').fontSize(11).fontColor(MUTED);
+          SymbolGlyph($r('sys.symbol.chevron_down')).fontSize(12).fontColor([this.t().muted]);
+          Text('全屏网页').fontSize(11).fontColor(this.t().muted);
         }
         .height(28)
         .padding({ left: 10, right: 10 })
         .borderRadius(14)
-        .backgroundColor(CARD_BG)
+        .backgroundColor(this.t().cardBg)
         .accessibilityText('收起信息面板并全屏显示网页')
         .onClick(() => this.toggleSplitMode());
       }
@@ -670,7 +666,7 @@ export struct GdWebPlayerView {
       .padding({ left: 14, right: 14 })
       .alignItems(VerticalAlign.Center);
 
-      Divider().color('#1E2D26').strokeWidth(0.5);
+      Divider().color(this.t().line).strokeWidth(0.5);
 
       if (this.infoTab === 0) {
         Scroll() {
@@ -680,7 +676,7 @@ export struct GdWebPlayerView {
               Row({ space: 12 }) {
                 Stack({ alignContent: Alignment.Center }) {
                   Column() {
-                    SymbolGlyph($r('sys.symbol.music')).fontSize(22).fontColor([MINT]);
+                    SymbolGlyph($r('sys.symbol.music')).fontSize(22).fontColor(['#A9EFAD']);
                   }
                   .width('100%')
                   .height('100%')
@@ -703,7 +699,7 @@ export struct GdWebPlayerView {
                   Text(this.webState.title || '请在上方网页点播歌曲')
                     .fontSize(15)
                     .fontWeight(FontWeight.Bold)
-                    .fontColor(TEXT)
+                    .fontColor(this.t().text)
                     .maxLines(1)
                     .textOverflow({ overflow: TextOverflow.Ellipsis });
 
@@ -711,7 +707,7 @@ export struct GdWebPlayerView {
                     ? ((this.webState.artist || '未知歌手') + (this.webState.album ? ' · ' + this.webState.album : ''))
                     : '开播后自动同步封面、歌词、进度与鸿蒙实况窗')
                     .fontSize(12)
-                    .fontColor(MUTED)
+                    .fontColor(this.t().muted)
                     .maxLines(1)
                     .textOverflow({ overflow: TextOverflow.Ellipsis });
 
@@ -719,24 +715,24 @@ export struct GdWebPlayerView {
                     Text(webSourceBadge(this.webState.trackId))
                       .fontSize(10)
                       .fontWeight(FontWeight.Medium)
-                      .fontColor(MINT)
+                      .fontColor(this.t().accent)
                       .padding({ left: 7, right: 7, top: 2, bottom: 2 })
                       .borderRadius(8)
-                      .backgroundColor('#223A2E');
+                      .backgroundColor(this.t().accentSoftBg);
 
                     Row({ space: 4 }) {
                       Row()
                         .width(6)
                         .height(6)
                         .borderRadius(3)
-                        .backgroundColor(this.avSessionLinked ? MINT : '#6E8278');
+                        .backgroundColor(this.avSessionLinked ? this.t().accent : this.t().muted);
                       Text(this.avSessionLinked ? '实况窗已联动' : '等待开播')
                         .fontSize(10)
-                        .fontColor(this.avSessionLinked ? MINT : MUTED);
+                        .fontColor(this.avSessionLinked ? this.t().accent : this.t().muted);
                     }
                     .padding({ left: 7, right: 7, top: 2, bottom: 2 })
                     .borderRadius(8)
-                    .backgroundColor('#1A2620');
+                    .backgroundColor(this.t().surfaceInset);
                   }
                 }
                 .layoutWeight(1)
@@ -758,9 +754,9 @@ export struct GdWebPlayerView {
                     .height(22)
                     .trackThickness(3.5)
                     .blockSize({ width: 10, height: 10 })
-                    .blockColor(TEXT)
-                    .trackColor('#2E4238')
-                    .selectedColor(MINT)
+                    .blockColor(this.t().text)
+                    .trackColor(this.t().surfaceAlt)
+                    .selectedColor(this.t().accent)
                     .onChange((val: number, mode: SliderChangeMode) => {
                       if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
                         const targetMs = Math.round((val / 1000) * this.webState.durationMs);
@@ -772,35 +768,35 @@ export struct GdWebPlayerView {
                     });
 
                   Row() {
-                    Text(durationLabel(this.currentShownTimeMs())).fontSize(10).fontColor(MUTED);
+                    Text(durationLabel(this.currentShownTimeMs())).fontSize(10).fontColor(this.t().muted);
                     Blank();
-                    Text(durationLabel(this.webState.durationMs)).fontSize(10).fontColor(MUTED);
+                    Text(durationLabel(this.webState.durationMs)).fontSize(10).fontColor(this.t().muted);
                   }.width('100%');
                 }.width('100%');
               }
 
               if (this.currentLyricPreview()) {
                 Row({ space: 6 }) {
-                  SymbolGlyph($r('sys.symbol.waveform')).fontSize(12).fontColor([MINT]);
+                  SymbolGlyph($r('sys.symbol.waveform')).fontSize(12).fontColor([this.t().accent]);
                   Text(this.currentLyricPreview())
                     .fontSize(12)
-                    .fontColor(MINT)
+                    .fontColor(this.t().accent)
                     .maxLines(1)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
                     .layoutWeight(1);
-                  Text('歌词 ›').fontSize(11).fontColor(MUTED);
+                  Text('歌词 ›').fontSize(11).fontColor(this.t().muted);
                 }
                 .width('100%')
                 .padding({ left: 10, right: 10, top: 7, bottom: 7 })
                 .borderRadius(10)
-                .backgroundColor('#13211A')
+                .backgroundColor(this.t().surfaceInset)
                 .onClick(() => this.switchInfoTab(1));
               }
             }
             .width('100%')
             .padding(12)
             .borderRadius(RADIUS_CARD)
-            .backgroundColor(CARD_BG);
+            .backgroundColor(this.t().cardBg);
 
             // 2. Native Quick Actions Grid (2 rows x 3 columns)
             Column({ space: 8 }) {
@@ -870,14 +866,14 @@ export struct GdWebPlayerView {
                   Text(line.text)
                     .fontSize(idx === this.currentLyricIndex ? 16 : 13)
                     .fontWeight(idx === this.currentLyricIndex ? FontWeight.Bold : FontWeight.Normal)
-                    .fontColor(idx === this.currentLyricIndex ? MINT : MUTED)
+                    .fontColor(idx === this.currentLyricIndex ? this.t().accent : this.t().muted)
                     .textAlign(TextAlign.Center)
                     .lineHeight(22)
                     .width('100%');
                   if (line.translation) {
                     Text(line.translation)
                       .fontSize(11)
-                      .fontColor(idx === this.currentLyricIndex ? '#CCDCF2DF' : '#738A7E')
+                      .fontColor(idx === this.currentLyricIndex ? this.t().textSecondary : this.t().muted)
                       .textAlign(TextAlign.Center)
                       .width('100%');
                   }
@@ -896,10 +892,10 @@ export struct GdWebPlayerView {
           .contentEndOffset(24);
         } else {
           Column({ space: 8 }) {
-            SymbolGlyph($r('sys.symbol.music_note_list')).fontSize(26).fontColor([MUTED]);
+            SymbolGlyph($r('sys.symbol.music_note_list')).fontSize(26).fontColor([this.t().muted]);
             Text(this.webState.title ? '暂未同步到当前歌曲歌词' : '在上方网页点播歌曲后即可同步歌词')
               .fontSize(12)
-              .fontColor(MUTED);
+              .fontColor(this.t().muted);
           }
           .width('100%')
           .layoutWeight(1)
@@ -909,8 +905,8 @@ export struct GdWebPlayerView {
     }
     .width('100%')
     .layoutWeight(48)
-    .backgroundColor(PANEL_BG)
-    .border({ width: { top: 1 }, color: LINE });
+    .backgroundColor(this.t().surfaceInset)
+    .border({ width: { top: 1 }, color: this.t().line });
   }
 
   build() {
@@ -919,13 +915,13 @@ export struct GdWebPlayerView {
       Column() {
         Row({ space: 8 }) {
           Row({ space: 4 }) {
-            SymbolGlyph($r('sys.symbol.chevron_down')).fontSize(15).fontColor([TEXT]);
-            Text('收起').fontSize(13).fontWeight(FontWeight.Medium).fontColor(TEXT);
+            SymbolGlyph($r('sys.symbol.chevron_down')).fontSize(15).fontColor([this.t().text]);
+            Text('收起').fontSize(13).fontWeight(FontWeight.Medium).fontColor(this.t().text);
           }
           .height(34)
           .padding({ left: 10, right: 12 })
           .borderRadius(RADIUS_PILL)
-          .backgroundColor(SURFACE_BTN)
+          .backgroundColor(this.t().surfaceAlt)
           .accessibilityText('收起网页至后台继续播放')
           .onClick(() => this.onMinimize());
 
@@ -942,7 +938,7 @@ export struct GdWebPlayerView {
               Text(this.webState.title || 'GD 音乐台')
                 .fontSize(14)
                 .fontWeight(FontWeight.Bold)
-                .fontColor(TEXT)
+                .fontColor(this.t().text)
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .constraintSize({ maxWidth: 130 });
@@ -951,12 +947,12 @@ export struct GdWebPlayerView {
                   .width(7)
                   .height(7)
                   .borderRadius(4)
-                  .backgroundColor(MINT);
+                  .backgroundColor(this.t().accent);
               }
             }
             Text(this.subtitleText())
               .fontSize(11)
-              .fontColor(this.webState.playing ? MINT : MUTED)
+              .fontColor(this.webState.playing ? this.t().accent : this.t().muted)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis });
           }
@@ -964,35 +960,35 @@ export struct GdWebPlayerView {
           .alignItems(HorizontalAlign.Start);
 
           Row() {
-            SymbolGlyph($r('sys.symbol.arrow_clockwise')).fontSize(15).fontColor([TEXT]);
+            SymbolGlyph($r('sys.symbol.arrow_clockwise')).fontSize(15).fontColor([this.t().text]);
           }
           .width(34)
           .height(34)
           .borderRadius(17)
           .justifyContent(FlexAlign.Center)
-          .backgroundColor(SURFACE_BTN)
+          .backgroundColor(this.t().surfaceAlt)
           .accessibilityText('刷新页面')
           .onClick(() => this.refreshPage());
 
           Row() {
-            SymbolGlyph($r('sys.symbol.share')).fontSize(15).fontColor([TEXT]);
+            SymbolGlyph($r('sys.symbol.share')).fontSize(15).fontColor([this.t().text]);
           }
           .width(34)
           .height(34)
           .borderRadius(17)
           .justifyContent(FlexAlign.Center)
-          .backgroundColor(SURFACE_BTN)
+          .backgroundColor(this.t().surfaceAlt)
           .accessibilityText('在系统浏览器打开')
           .onClick(() => this.onOpenExternal(this.currentUrl || this.initialUrl));
 
           Row() {
-            SymbolGlyph($r('sys.symbol.xmark')).fontSize(15).fontColor(['#FFD2A9']);
+            SymbolGlyph($r('sys.symbol.xmark')).fontSize(15).fontColor([this.t().warnText]);
           }
           .width(34)
           .height(34)
           .borderRadius(17)
           .justifyContent(FlexAlign.Center)
-          .backgroundColor('#382420')
+          .backgroundColor(this.isDark ? '#382420' : '#FDECE8')
           .accessibilityText('停止网页播放并关闭')
           .onClick(() => this.onCloseAndStop());
         }
@@ -1003,35 +999,35 @@ export struct GdWebPlayerView {
 
         if (this.pendingHintQuery) {
           Row({ space: 8 }) {
-            SymbolGlyph($r('sys.symbol.magnifyingglass')).fontSize(13).fontColor([MINT]);
+            SymbolGlyph($r('sys.symbol.magnifyingglass')).fontSize(13).fontColor([this.t().accent]);
             Text('待搜曲目：' + this.pendingHintQuery)
               .fontSize(12)
-              .fontColor(TEXT)
+              .fontColor(this.t().text)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .layoutWeight(1);
             Text('复制去搜')
               .fontSize(11)
               .fontWeight(FontWeight.Medium)
-              .fontColor(DARK)
+              .fontColor(this.t().onAccent)
               .padding({ left: 10, right: 10, top: 4, bottom: 4 })
               .borderRadius(RADIUS_PILL)
-              .backgroundColor(MINT)
+              .backgroundColor(this.t().accent)
               .onClick(() => this.onCopyHintQuery(this.pendingHintQuery));
             Row() {
-              SymbolGlyph($r('sys.symbol.xmark')).fontSize(11).fontColor([MUTED]);
+              SymbolGlyph($r('sys.symbol.xmark')).fontSize(11).fontColor([this.t().muted]);
             }
             .width(24)
             .height(24)
             .borderRadius(12)
             .justifyContent(FlexAlign.Center)
-            .backgroundColor(SURFACE_BTN)
+            .backgroundColor(this.t().surfaceAlt)
             .accessibilityText('关闭待搜提示')
             .onClick(() => this.onClearHintQuery());
           }
           .width('100%')
           .padding({ left: 14, right: 14, top: 6, bottom: 8 })
-          .backgroundColor('#13211B')
+          .backgroundColor(this.t().surfaceInset)
           .alignItems(VerticalAlign.Center);
         }
 
@@ -1039,24 +1035,24 @@ export struct GdWebPlayerView {
           Progress({ value: this.progress, total: 100, type: ProgressType.Linear })
             .width('100%')
             .height(2)
-            .color(MINT)
+            .color(this.t().accent)
             .backgroundColor('transparent');
         } else {
-          Divider().color(LINE).strokeWidth(0.5);
+          Divider().color(this.t().line).strokeWidth(0.5);
         }
       }
       .width('100%')
       .padding({ top: this.statusBarHeight })
-      .backgroundColor(SURFACE);
+      .backgroundColor(this.t().surface);
 
-      // 2. Split Viewport: Upper ArkWeb (52% in split mode, 100% in full mode) + Lower Native Song Info Panel (48%)
+      // 2. Split Viewport
       Column() {
         Stack({ alignContent: Alignment.Center }) {
           Web({ src: this.initialUrl, controller: this.webController })
             .attributeModifier(this.webAvSessionModifier)
             .width('100%')
             .height('100%')
-            .backgroundColor(BG)
+            .backgroundColor(this.t().bg)
             .javaScriptAccess(true)
             .domStorageAccess(true)
             .databaseAccess(true)
@@ -1120,10 +1116,10 @@ export struct GdWebPlayerView {
 
           if (this.loadError) {
             Column({ space: 12 }) {
-              SymbolGlyph($r('sys.symbol.music_note_list')).fontSize(30).fontColor([MINT]);
+              SymbolGlyph($r('sys.symbol.music_note_list')).fontSize(30).fontColor([this.t().accent]);
               Text(this.loadError)
                 .fontSize(13)
-                .fontColor(TEXT)
+                .fontColor(this.t().text)
                 .textAlign(TextAlign.Center)
                 .lineHeight(20);
               Row({ space: 10 }) {
@@ -1131,22 +1127,22 @@ export struct GdWebPlayerView {
                   .height(36)
                   .fontSize(13)
                   .fontWeight(FontWeight.Medium)
-                  .fontColor(DARK)
-                  .backgroundColor(MINT)
+                  .fontColor(this.t().onAccent)
+                  .backgroundColor(this.t().accent)
                   .onClick(() => this.refreshPage());
                 Button('外部浏览器打开', { type: ButtonType.Capsule })
                   .height(36)
                   .fontSize(13)
-                  .fontColor(TEXT)
-                  .backgroundColor(SURFACE_BTN)
+                  .fontColor(this.t().text)
+                  .backgroundColor(this.t().surfaceAlt)
                   .onClick(() => this.onOpenExternal(this.currentUrl || this.initialUrl));
               }
             }
             .width('86%')
             .padding(20)
             .borderRadius(18)
-            .backgroundColor('#EB16201B')
-            .border({ width: 1, color: LINE });
+            .backgroundColor(this.t().sheetBg)
+            .border({ width: 1, color: this.t().line });
           }
         }
         .width('100%')
@@ -1160,18 +1156,16 @@ export struct GdWebPlayerView {
       .layoutWeight(1);
 
       // 3. Compact, Overflow-Free Bottom Utility Bar
-      //    Left: [鸿蒙流转 AVCastPicker] [定时关闭] [半屏信息/全屏切换]
-      //    Right: [上一首] [播放/暂停] [下一首] [收藏]
       Column() {
-        Divider().color(LINE).strokeWidth(0.5);
+        Divider().color(this.t().line).strokeWidth(0.5);
         Row({ space: 8 }) {
-          // 1. Official HarmonyOS Audio Streaming / Cast Picker (replaces Back & Home!)
+          // 1. Official HarmonyOS Audio Streaming / Cast Picker
           Row() {
             AVCastPicker({
-              normalColor: TEXT,
-              activeColor: MINT,
+              normalColor: this.t().text,
+              activeColor: this.t().accent,
               pickerStyle: AVCastPickerStyle.STYLE_PANEL,
-              colorMode: AVCastPickerColorMode.DARK,
+              colorMode: this.isDark ? AVCastPickerColorMode.DARK : AVCastPickerColorMode.LIGHT,
               sessionType: 'audio',
               customPicker: (): void => this.castPickerGlyph()
             })
@@ -1187,13 +1181,13 @@ export struct GdWebPlayerView {
           Row() {
             SymbolGlyph($r('sys.symbol.clock'))
               .fontSize(16)
-              .fontColor([this.sleepTimerLabel ? MINT : TEXT]);
+              .fontColor([this.sleepTimerLabel ? this.t().accent : this.t().text]);
           }
           .width(34)
           .height(34)
           .borderRadius(17)
           .justifyContent(FlexAlign.Center)
-          .backgroundColor(this.sleepTimerLabel ? '#20382C' : SURFACE_BTN)
+          .backgroundColor(this.sleepTimerLabel ? this.t().accentSoftBg : this.t().surfaceAlt)
           .accessibilityText('定时关闭')
           .onClick(() => this.onOpenSleepTimer());
 
@@ -1201,16 +1195,16 @@ export struct GdWebPlayerView {
           Row({ space: 4 }) {
             SymbolGlyph(this.splitMode ? $r('sys.symbol.chevron_down') : $r('sys.symbol.music_note_list'))
               .fontSize(13)
-              .fontColor([this.splitMode ? DARK : MINT]);
+              .fontColor([this.splitMode ? this.t().onAccent : this.t().accent]);
             Text(this.splitMode ? '信息' : '半屏')
               .fontSize(12)
               .fontWeight(FontWeight.Medium)
-              .fontColor(this.splitMode ? DARK : TEXT);
+              .fontColor(this.splitMode ? this.t().onAccent : this.t().text);
           }
           .height(34)
           .padding({ left: 10, right: 11 })
           .borderRadius(RADIUS_PILL)
-          .backgroundColor(this.splitMode ? MINT : SURFACE_BTN)
+          .backgroundColor(this.splitMode ? this.t().accent : this.t().surfaceAlt)
           .accessibilityText(this.splitMode ? '收起下半屏歌曲信息' : '展开半屏歌曲信息面板')
           .onClick(() => this.toggleSplitMode());
 
@@ -1219,26 +1213,26 @@ export struct GdWebPlayerView {
           // Right Group: Playback Controls + Favorite
           Row({ space: 6 }) {
             Row() {
-              SymbolGlyph($r('sys.symbol.backward_end_fill')).fontSize(14).fontColor([TEXT]);
+              SymbolGlyph($r('sys.symbol.backward_end_fill')).fontSize(14).fontColor([this.t().text]);
             }
             .width(32)
             .height(32)
             .borderRadius(16)
             .justifyContent(FlexAlign.Center)
-            .backgroundColor(SURFACE_BTN)
+            .backgroundColor(this.t().surfaceAlt)
             .accessibilityText('上一首')
             .onClick(() => this.dispatchSwitchAndPlay('previous'));
 
             Row() {
               SymbolGlyph(this.webState.playing ? $r('sys.symbol.pause_fill') : $r('sys.symbol.play_fill'))
                 .fontSize(15)
-                .fontColor([DARK]);
+                .fontColor([this.t().onAccent]);
             }
             .width(36)
             .height(36)
             .borderRadius(18)
             .justifyContent(FlexAlign.Center)
-            .backgroundColor(MINT)
+            .backgroundColor(this.t().accent)
             .accessibilityText(this.webState.playing ? '暂停网页播放' : '继续网页播放')
             .onClick(() => {
               if (this.webState.playing) {
@@ -1249,26 +1243,26 @@ export struct GdWebPlayerView {
             });
 
             Row() {
-              SymbolGlyph($r('sys.symbol.forward_end_fill')).fontSize(14).fontColor([TEXT]);
+              SymbolGlyph($r('sys.symbol.forward_end_fill')).fontSize(14).fontColor([this.t().text]);
             }
             .width(32)
             .height(32)
             .borderRadius(16)
             .justifyContent(FlexAlign.Center)
-            .backgroundColor(SURFACE_BTN)
+            .backgroundColor(this.t().surfaceAlt)
             .accessibilityText('下一首')
             .onClick(() => this.dispatchSwitchAndPlay('next'));
 
             Row() {
               SymbolGlyph(this.isCurrentWebFav ? $r('sys.symbol.heart_fill') : $r('sys.symbol.heart'))
                 .fontSize(15)
-                .fontColor([this.isCurrentWebFav ? MINT : (this.webState.title ? TEXT : '#597065')]);
+                .fontColor([this.isCurrentWebFav ? this.t().accent : (this.webState.title ? this.t().text : this.t().muted)]);
             }
             .width(34)
             .height(34)
             .borderRadius(17)
             .justifyContent(FlexAlign.Center)
-            .backgroundColor(SURFACE_BTN)
+            .backgroundColor(this.t().surfaceAlt)
             .enabled(this.webState.title.length > 0)
             .accessibilityText(this.isCurrentWebFav ? '取消收藏当前曲目' : '收藏当前曲目到乐库')
             .onClick(() => this.onToggleWebFav());
@@ -1282,10 +1276,10 @@ export struct GdWebPlayerView {
       }
       .width('100%')
       .padding({ bottom: Math.max(8, this.navIndicatorHeight) })
-      .backgroundColor(SURFACE);
+      .backgroundColor(this.t().surface);
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(BG);
+    .backgroundColor(this.t().bg);
   }
 }

@@ -88,6 +88,14 @@ import {
   toLxPlatformId
 } from '../music/Songs';
 import {
+  applyAppThemePreference,
+  getAppTheme,
+  syncWindowStatusBarColor,
+  themeModeLabel,
+  ThemePalette,
+  ThemePreference
+} from '../ui/AppTheme';
+import {
   DOCK_BAR_HEIGHT,
   DOCK_GAP,
   DOCK_SIDE_MARGIN,
@@ -150,11 +158,16 @@ struct TrackCover {
 
 @Component
 struct ActionPill {
+  @StorageProp('isDarkTheme') private isDark: boolean = true;
   @Prop label: string = '';
   @Prop selected: boolean = false;
   @Prop pillHeight: number = 34;
   @State private pressing: boolean = false;
   onTap: () => void = () => {};
+
+  private t(): ThemePalette {
+    return getAppTheme(this.isDark);
+  }
 
   build() {
     Button(this.label, { type: ButtonType.Capsule, stateEffect: false })
@@ -162,8 +175,9 @@ struct ActionPill {
       .padding({ left: 14, right: 14 })
       .fontSize(13)
       .fontWeight(this.selected ? FontWeight.Bold : FontWeight.Medium)
-      .backgroundColor(this.selected ? MINT : (this.pressing ? '#26342D' : SURFACE))
-      .fontColor(this.selected ? DARK : MUTED)
+      .backgroundColor(this.selected ? this.t().accent : (this.pressing ? this.t().surfaceAlt : this.t().surface))
+      .fontColor(this.selected ? this.t().onAccent : this.t().muted)
+      .border(!this.selected && !this.isDark ? { width: 0.7, color: this.t().line } : { width: 0 })
       .scale({ x: this.pressing ? 0.95 : 1, y: this.pressing ? 0.95 : 1 })
       .animation({ duration: 110, curve: Curve.EaseOut })
       .accessibilityText(this.selected ? this.label + '，已选中' : this.label)
@@ -180,9 +194,10 @@ struct ActionPill {
 
 @Component
 struct CircleIconButton {
+  @StorageProp('isDarkTheme') private isDark: boolean = true;
   @Prop symbol: Resource = $r('sys.symbol.music');
   @Prop label: string = '';
-  @Prop iconColor: string = TEXT;
+  @Prop iconColor: string = '';
   @Prop bgColor: string = 'transparent';
   @Prop btnSize: number = 42;
   @Prop glyphSize: number = 20;
@@ -192,7 +207,9 @@ struct CircleIconButton {
 
   build() {
     Button({ type: ButtonType.Circle, stateEffect: false }) {
-      SymbolGlyph(this.symbol).fontSize(this.glyphSize).fontColor([this.iconColor]);
+      SymbolGlyph(this.symbol)
+        .fontSize(this.glyphSize)
+        .fontColor([this.iconColor || getAppTheme(this.isDark).text]);
     }
     .width(this.btnSize)
     .height(this.btnSize)
@@ -216,31 +233,38 @@ struct CircleIconButton {
 
 @Component
 struct CategoryChip {
+  @StorageProp('isDarkTheme') private isDark: boolean = true;
   @Prop label: string = '';
   @Prop icon: Resource = $r('sys.symbol.star_fill');
   @Prop active: boolean = false;
   onTap: () => void = () => {};
 
+  private t(): ThemePalette {
+    return getAppTheme(this.isDark);
+  }
+
   build() {
     Row({ space: 6 }) {
       SymbolGlyph(this.icon)
         .fontSize(14)
-        .fontColor([this.active ? DARK : MUTED]);
+        .fontColor([this.active ? (this.isDark ? DARK : '#FFFFFF') : this.t().muted]);
       Text(this.label)
         .fontSize(13)
         .fontWeight(this.active ? FontWeight.Bold : FontWeight.Medium)
-        .fontColor(this.active ? DARK : TEXT);
+        .fontColor(this.active ? (this.isDark ? DARK : '#FFFFFF') : this.t().text);
     }
     .height(36)
     .padding({ left: 15, right: 15 })
     .borderRadius(18)
-    .backgroundColor(this.active ? TEXT : SURFACE)
+    .backgroundColor(this.active ? this.t().text : this.t().surface)
+    .border(!this.active && !this.isDark ? { width: 0.7, color: this.t().line } : { width: 0 })
     .onClick(() => this.onTap());
   }
 }
 
 @Component
 struct DockTabItem {
+  @StorageProp('isDarkTheme') private isDark: boolean = true;
   @Prop label: string = '';
   @Prop normalIcon: Resource = $r('sys.symbol.house');
   @Prop selectedIcon: Resource = $r('sys.symbol.house_fill');
@@ -252,11 +276,11 @@ struct DockTabItem {
     Column({ space: 2 }) {
       SymbolGlyph(this.active ? this.selectedIcon : this.normalIcon)
         .fontSize(22)
-        .fontColor([this.active ? MINT : '#9DA6A1']);
+        .fontColor([this.active ? getAppTheme(this.isDark).accent : (this.isDark ? '#9DA6A1' : '#5E6E65')]);
       Text(this.label)
         .fontSize(10)
         .fontWeight(this.active ? FontWeight.Bold : FontWeight.Medium)
-        .fontColor(this.active ? MINT : '#9DA6A1');
+        .fontColor(this.active ? getAppTheme(this.isDark).accent : (this.isDark ? '#9DA6A1' : '#5E6E65'));
     }
     .layoutWeight(1)
     .height('100%')
@@ -278,6 +302,7 @@ struct DockTabItem {
 
 @Component
 struct SongRowItem {
+  @StorageProp('isDarkTheme') private isDark: boolean = true;
   @Prop title: string = '';
   @Prop subtitle: string = '';
   @Prop coverUrl: string = '';
@@ -291,6 +316,10 @@ struct SongRowItem {
   onMore: () => void = () => {};
   onVisible: () => void = () => {};
 
+  private t(): ThemePalette {
+    return getAppTheme(this.isDark);
+  }
+
   build() {
     Row({ space: 2 }) {
       Row({ space: 10 }) {
@@ -298,7 +327,9 @@ struct SongRowItem {
           Text(this.rankIndex < 10 ? '0' + this.rankIndex : String(this.rankIndex))
             .fontSize(13)
             .fontWeight(this.rankIndex <= 3 ? FontWeight.Bold : FontWeight.Medium)
-            .fontColor(this.rankIndex === 1 ? MINT : (this.rankIndex <= 3 ? '#D6F3DB' : MUTED))
+            .fontColor(this.rankIndex === 1
+              ? this.t().accent
+              : (this.rankIndex <= 3 ? (this.isDark ? '#D6F3DB' : this.t().accent) : this.t().muted))
             .width(22)
             .textAlign(TextAlign.Center);
         }
@@ -311,12 +342,12 @@ struct SongRowItem {
           Text(this.title)
             .fontSize(15)
             .fontWeight(this.isCurrent ? FontWeight.Bold : FontWeight.Medium)
-            .fontColor(this.isCurrent ? MINT : TEXT)
+            .fontColor(this.isCurrent ? this.t().accent : this.t().text)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis });
           Text(this.subtitle)
             .fontSize(12)
-            .fontColor(MUTED)
+            .fontColor(this.t().muted)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis });
         }.alignItems(HorizontalAlign.Start).layoutWeight(1);
@@ -325,7 +356,7 @@ struct SongRowItem {
       .layoutWeight(1)
       .padding({ left: 4, right: 4 })
       .borderRadius(14)
-      .backgroundColor(this.pressing ? '#14FFFFFF' : Color.Transparent)
+      .backgroundColor(this.pressing ? (this.isDark ? '#14FFFFFF' : '#0E000000') : Color.Transparent)
       .scale({ x: this.pressing ? 0.985 : 1, y: this.pressing ? 0.985 : 1 })
       .animation({ duration: 120, curve: Curve.EaseOut })
       .accessibilityText('播放 ' + this.title)
@@ -341,7 +372,7 @@ struct SongRowItem {
       CircleIconButton({
         symbol: this.isFav ? $r('sys.symbol.heart_fill') : $r('sys.symbol.heart'),
         label: this.isFav ? '取消收藏 ' + this.title : '收藏 ' + this.title,
-        iconColor: this.isFav ? '#FF647A' : MUTED,
+        iconColor: this.isFav ? '#FF526B' : this.t().muted,
         bgColor: 'transparent',
         btnSize: 38,
         glyphSize: 19,
@@ -352,7 +383,7 @@ struct SongRowItem {
         CircleIconButton({
           symbol: $r('sys.symbol.dot_grid_1x2_circle'),
           label: '歌曲详情 ' + this.title,
-          iconColor: MUTED,
+          iconColor: this.t().muted,
           bgColor: 'transparent',
           btnSize: 34,
           glyphSize: 18,
@@ -486,6 +517,9 @@ interface AutoContinueBatch {
 struct Index {
   @StorageProp('statusBarHeight') private statusBarHeight: number = 36;
   @StorageProp('navIndicatorHeight') private navIndicatorHeight: number = 20;
+  @StorageProp('isDarkTheme') @Watch('onDarkThemeChanged') private isDark: boolean = true;
+  @StorageProp('systemIsDark') private systemIsDark: boolean = true;
+  @State private themeMode: ThemePreference = 'system';
 
   @State private tab: Tab = Tab.Home;
   @State private overlayMode: OverlayMode = OverlayMode.None;
@@ -758,12 +792,15 @@ struct Index {
   @State private playButtonScale: number = 1;
   @State private dockBounceX: number = 0;
   private dockBounceToken: number = 0;
+  private lastLightStatusIcons: number = -1; // -1 = unset, 0 = dark icons, 1 = light icons
   @State private castSheetOpen: boolean = false;
   @State private morphingIsWebSheet: boolean = false;
 
-  // Liquid-glass modifier optically calibrated to match official HdsTabs IMMERSIVE material
-  private readonly dockGlassModifier: OpticalGlassModifier = new OpticalGlassModifier(true, '#5C222524');
-  private readonly miniGlassModifier: OpticalGlassModifier = new OpticalGlassModifier(true, '#5C222524');
+  // Liquid-glass modifiers optically calibrated to match official HdsTabs IMMERSIVE material in Dark & Light themes
+  private readonly dockGlassDark: OpticalGlassModifier = new OpticalGlassModifier(true, '#5C222524', '#2EFFFFFF', 0.98);
+  private readonly dockGlassLight: OpticalGlassModifier = new OpticalGlassModifier(true, '#D8FFFFFF', '#180E1F15', 1.04);
+  private readonly miniGlassDark: OpticalGlassModifier = new OpticalGlassModifier(true, '#5C222524', '#2EFFFFFF', 0.98);
+  private readonly miniGlassLight: OpticalGlassModifier = new OpticalGlassModifier(true, '#E2FFFFFF', '#180E1F15', 1.04);
   private lyricsLoadedForKey: string = '';
   private playerDragStart: number = 0;
   private lyricDragStart: number = 0;
@@ -845,6 +882,9 @@ struct Index {
       }
       this.searchEngineMode = 2;
       this.searchHistory = data.searchHistory;
+      this.themeMode = data.themeMode;
+      applyAppThemePreference(context, this.themeMode, this.systemIsDark);
+      this.syncStatusBarForCurrentScreen(true);
       this.endpoint = data.endpoint;
       this.endpointDraft = data.endpoint;
       this.api = new GdMusic(data.endpoint);
@@ -1095,6 +1135,9 @@ struct Index {
       const nextBlur = Math.min(1, safeY / 40);
       if (Math.abs(nextBlur - this.topHeaderBlur) > 0.012) {
         this.topHeaderBlur = nextBlur;
+        if (tabIndex === Tab.Home && !this.isDark) {
+          this.syncStatusBarForCurrentScreen();
+        }
       }
       if (safeY <= 12) {
         this.scrollDirectionAccum = 0;
@@ -1161,7 +1204,60 @@ struct Index {
       this.setDockCollapsed(false);
     }
     this.hdsTabsController.changeIndex(tab);
+    this.syncStatusBarForCurrentScreen();
     this.scheduleWebPowerCheck();
+  }
+
+  private t(): ThemePalette {
+    return getAppTheme(this.isDark);
+  }
+
+  private shouldUseLightStatusIcons(): boolean {
+    if (this.playerProgress > 0.45 || this.isDark) {
+      return true;
+    }
+    if (
+      this.tab === Tab.Home &&
+      this.overlayMode === OverlayMode.None &&
+      !this.playlistSheetMounted &&
+      !this.entityOpen &&
+      this.topHeaderBlur < 0.35
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  private syncStatusBarForCurrentScreen(force: boolean = false): void {
+    const wantLight = this.shouldUseLightStatusIcons();
+    const flag = wantLight ? 1 : 0;
+    if (!force && this.lastLightStatusIcons === flag) {
+      return;
+    }
+    this.lastLightStatusIcons = flag;
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      syncWindowStatusBarColor(ctx, wantLight);
+    } catch (_) {
+      // Ignore if host context is not yet ready.
+    }
+  }
+
+  private onDarkThemeChanged(): void {
+    this.syncStatusBarForCurrentScreen(true);
+  }
+
+  private applyThemeMode(next: ThemePreference): void {
+    if (this.themeMode === next) {
+      return;
+    }
+    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    this.getUIContext().animateTo({ duration: 220, curve: Curve.EaseInOut }, () => {
+      this.themeMode = next;
+      applyAppThemePreference(ctx, next, this.systemIsDark);
+      this.syncStatusBarForCurrentScreen(true);
+    });
+    this.store('外观已切换：' + themeModeLabel(next));
   }
 
   private openPlayer(initialVelocity: number = 0): void {
@@ -1170,6 +1266,13 @@ struct Index {
     }
     if (!this.isWebActiveMode()) {
       this.ensureLyricsLoaded();
+    }
+    this.lastLightStatusIcons = 1;
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      syncWindowStatusBarColor(ctx, true);
+    } catch (_) {
+      // Ignore status bar update error.
     }
     this.getUIContext().animateTo({
       curve: curves.interpolatingSpring(initialVelocity, 1, 210, 23)
@@ -1186,6 +1289,7 @@ struct Index {
       this.playerProgress = 0;
       this.lyricSwipeProgress = 0;
     });
+    this.syncStatusBarForCurrentScreen(true);
   }
 
   private showLyrics(open: boolean, initialVelocity: number = 0): void {
@@ -1935,6 +2039,7 @@ struct Index {
     this.entityQqUrl = buildQqOfficialUrl(kind, qqPresetMid, rawName);
 
     this.entityOpen = true;
+    this.syncStatusBarForCurrentScreen();
 
     // Load BOTH NetEase Official API and QQ Music Official API in parallel so switching tabs is instant!
     this.fetchEntityNetease(req, kind, rawName, song);
@@ -2068,6 +2173,7 @@ struct Index {
   private closeOfficialEntity(): void {
     this.entityReqId++;
     this.entityOpen = false;
+    this.syncStatusBarForCurrentScreen();
   }
 
   private async openOfficialExternalLink(targetUrl: string): Promise<void> {
@@ -2462,6 +2568,7 @@ struct Index {
   }
 
   private runOpenPlaylistAnim(token: number): void {
+    this.syncStatusBarForCurrentScreen();
     // Crisp nonlinear ease-out cubic bezier: silky deceleration & exact terminal frame with ZERO asymptotic tail pause!
     this.getUIContext().animateTo({
       duration: 310,
@@ -2587,6 +2694,7 @@ struct Index {
             this.morphingPlaylistId = '';
             this.playlistCloseScrollY = 0;
             this.playlistMorphFromBanner = false;
+            this.syncStatusBarForCurrentScreen();
           }
         }
       }
@@ -2870,6 +2978,7 @@ struct Index {
   private openOverlay(mode: OverlayMode): void {
     this.detailHeaderBlur = 0;
     this.overlayMode = mode;
+    this.syncStatusBarForCurrentScreen();
     if (mode === OverlayMode.Favorites && this.neteaseAccount) {
       this.syncNeteaseLikedPlaylist(true);
     }
@@ -2877,6 +2986,7 @@ struct Index {
 
   private closeOverlay(): void {
     this.overlayMode = OverlayMode.None;
+    this.syncStatusBarForCurrentScreen();
     this.scheduleWebPowerCheck();
   }
 
@@ -2887,7 +2997,7 @@ struct Index {
   private store(message: string = ''): void {
     this.library.save(this.source, this.quality, this.endpoint, this.playlists, this.current,
       this.searchHistory, this.neteaseAccount, this.queue, this.webQuality, this.webAutoRelease,
-      this.webPrimaryEngine, this.activeLxSourceId, this.lxPrimaryEngine).then(() => {
+      this.webPrimaryEngine, this.activeLxSourceId, this.lxPrimaryEngine, this.themeMode).then(() => {
       if (message) {
         this.toast(message);
       }
@@ -6149,35 +6259,42 @@ struct Index {
         .height(this.topSafeHeight() + 38)
         .linearGradient({
           angle: 180,
-          colors: [['#960E1411', 0], ['#520E1411', 0.40], ['#160E1411', 0.72], ['#000E1411', 1]]
+          colors: [[this.t().headerGrad0, 0], [this.t().headerGrad1, 0.40], [this.t().headerGrad2, 0.72], [this.t().headerGrad3, 1]]
         })
-        .opacity(this.tab === Tab.Home ? Math.max(0.55, this.topHeaderBlur) : Math.max(0.70, this.topHeaderBlur))
+        .opacity(this.tab === Tab.Home
+          ? (this.isDark ? Math.max(0.55, this.topHeaderBlur) : this.topHeaderBlur)
+          : Math.max(0.70, this.topHeaderBlur))
         .hitTestBehavior(HitTestMode.None);
 
       Row() {
         Text(this.activeTabTitle())
           .fontSize(28)
           .fontWeight(FontWeight.Bold)
-          .fontColor(TEXT)
+          .fontColor(this.tab === Tab.Home && !this.isDark && this.topHeaderBlur < 0.35 ? '#FFFFFF' : this.t().text)
           .letterSpacing(0.5)
-          .textShadow({ radius: 14, color: '#66000000', offsetY: 2 });
+          .textShadow(this.isDark || (this.tab === Tab.Home && this.topHeaderBlur < 0.35)
+            ? { radius: 14, color: '#66000000', offsetY: 2 }
+            : { radius: 0, color: '#00000000', offsetY: 0 });
         Blank();
         if (this.tab === Tab.Home) {
           Row() {
-            SymbolGlyph($r('sys.symbol.magnifyingglass')).fontSize(19).fontColor([TEXT]);
+            SymbolGlyph($r('sys.symbol.magnifyingglass'))
+              .fontSize(19)
+              .fontColor([!this.isDark && this.topHeaderBlur < 0.35 ? '#FFFFFF' : this.t().text]);
           }
           .width(38).height(38).borderRadius(19).justifyContent(FlexAlign.Center)
-          .backgroundColor('#4D1E2522')
+          .backgroundColor(!this.isDark && this.topHeaderBlur < 0.35 ? '#4D1E2522' : this.t().headerBtnBg)
+          .border(!this.isDark && this.topHeaderBlur >= 0.35 ? { width: 0.6, color: this.t().line } : { width: 0 })
           .accessibilityText('前往搜索')
           .onClick(() => this.goToTab(Tab.Search));
         } else if (this.tab === Tab.Library) {
           Row() {
             SymbolGlyph($r('sys.symbol.plus'))
               .fontSize(18)
-              .fontColor([DARK]);
+              .fontColor([this.t().onAccent]);
           }
           .width(38).height(38).borderRadius(19).justifyContent(FlexAlign.Center)
-          .backgroundColor(MINT)
+          .backgroundColor(this.t().accent)
           .accessibilityText('接入网易云歌单')
           .onClick(() => this.openImportSheet());
         }
@@ -6490,23 +6607,23 @@ struct Index {
         // Horizontal Swipeable Recommended Songs Carousel (3 songs per page, swipe left/right for more!)
         Column({ space: 8 }) {
           Row({ space: 8 }) {
-            Text(this.homeTracksTitle).fontSize(20).fontWeight(FontWeight.Bold).fontColor(TEXT);
+            Text(this.homeTracksTitle).fontSize(20).fontWeight(FontWeight.Bold).fontColor(this.t().text);
             if (this.homeTracks.length > 0) {
               Row() {
-                SymbolGlyph($r('sys.symbol.play_fill')).fontSize(12).fontColor([DARK]);
+                SymbolGlyph($r('sys.symbol.play_fill')).fontSize(12).fontColor([this.t().onAccent]);
               }
               .width(24).height(24).borderRadius(12).justifyContent(FlexAlign.Center)
-              .backgroundColor(MINT)
+              .backgroundColor(this.t().accent)
               .accessibilityText('播放全部推荐好歌')
               .onClick(() => this.selectSong(this.homeTracks[0], this.homeTracks));
             }
             Blank();
             if (this.homeTracksLoading) {
-              LoadingProgress().width(18).height(18).color(MINT);
+              LoadingProgress().width(18).height(18).color(this.t().accent);
             } else {
               Text((this.homeTracks.length > 0 ? '共 ' + this.homeTracks.length + ' 首 · ' : '') + '左滑更多 ›')
                 .fontSize(12)
-                .fontColor(MUTED)
+                .fontColor(this.t().muted)
                 .onClick(() => this.openDiscover(0, 0));
             }
           }.width('100%').padding({ left: 20, right: 20 });
@@ -6555,10 +6672,10 @@ struct Index {
         // NetEase playlists carousel (saved + live personalized + official charts + Discover entry)
         Column({ space: 12 }) {
           Row() {
-            Text('网易云歌单推荐').fontSize(20).fontWeight(FontWeight.Bold).fontColor(TEXT);
+            Text('网易云歌单推荐').fontSize(20).fontWeight(FontWeight.Bold).fontColor(this.t().text);
             Blank();
             Text('全部榜单与歌单 ›')
-              .fontSize(13).fontColor(MINT)
+              .fontSize(13).fontColor(this.t().accent)
               .onClick(() => this.openDiscover(0, 1, '全部'));
           }.width('100%').padding({ left: 20, right: 20 });
 
@@ -6574,7 +6691,7 @@ struct Index {
                     .width(28).height(28).borderRadius(14).justifyContent(FlexAlign.Center)
                     .backgroundColor('#E6A9EFAD').margin({ right: 8, bottom: 8 });
                   }
-                  Text(pl.name).fontSize(13).fontWeight(FontWeight.Medium).fontColor(TEXT)
+                  Text(pl.name).fontSize(13).fontWeight(FontWeight.Medium).fontColor(this.t().text)
                     .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).width(124);
                 }.alignItems(HorizontalAlign.Start)
                   .opacity(this.morphingCardOpacity(pl.id))
@@ -6593,7 +6710,7 @@ struct Index {
                     .width(28).height(28).borderRadius(14).justifyContent(FlexAlign.Center)
                     .backgroundColor('#E6A9EFAD').margin({ right: 8, bottom: 8 });
                   }
-                  Text(pl.name).fontSize(13).fontWeight(FontWeight.Medium).fontColor(TEXT)
+                  Text(pl.name).fontSize(13).fontWeight(FontWeight.Medium).fontColor(this.t().text)
                     .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).width(124);
                 }.alignItems(HorizontalAlign.Start)
                   .opacity(this.morphingCardOpacity(pl.id))
@@ -6615,10 +6732,10 @@ struct Index {
         if (this.qqHotPlaylists.length > 0) {
           Column({ space: 12 }) {
             Row() {
-              Text('QQ 音乐歌单推荐').fontSize(20).fontWeight(FontWeight.Bold).fontColor(TEXT);
+              Text('QQ 音乐歌单推荐').fontSize(20).fontWeight(FontWeight.Bold).fontColor(this.t().text);
               Blank();
               Text('QQ 全部榜单 ›')
-                .fontSize(13).fontColor(MINT)
+                .fontSize(13).fontColor(this.t().accent)
                 .onClick(() => this.openDiscover(1, 0));
             }.width('100%').padding({ left: 20, right: 20 });
 
@@ -6634,7 +6751,7 @@ struct Index {
                       .width(28).height(28).borderRadius(14).justifyContent(FlexAlign.Center)
                       .backgroundColor('#E6A9EFAD').margin({ right: 8, bottom: 8 });
                     }
-                    Text(pl.name).fontSize(13).fontWeight(FontWeight.Medium).fontColor(TEXT)
+                    Text(pl.name).fontSize(13).fontWeight(FontWeight.Medium).fontColor(this.t().text)
                       .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).width(124);
                   }.alignItems(HorizontalAlign.Start)
                     .opacity(this.morphingCardOpacity(pl.id))
@@ -6653,14 +6770,14 @@ struct Index {
           .margin({ top: 18 });
         }
 
-        // NetEase Official Style Exploration (connects directly into NetEase Playlist Square by style!)
+        // NetEase Official Style Exploration
         Column({ space: 12 }) {
           Row() {
-            Text('按风格探索').fontSize(20).fontWeight(FontWeight.Bold).fontColor(TEXT);
+            Text('按风格探索').fontSize(20).fontWeight(FontWeight.Bold).fontColor(this.t().text);
             Blank();
             Text('全部风格 ›')
               .fontSize(13)
-              .fontColor(MINT)
+              .fontColor(this.t().accent)
               .onClick(() => this.openDiscover(0, 1, '全部'));
           }.width('100%').padding({ left: 20, right: 20 });
 
@@ -6728,10 +6845,10 @@ struct Index {
           }
           .width(36).height(36).justifyContent(FlexAlign.Center).backgroundColor(item.tile).borderRadius(11);
           Column({ space: 2 }) {
-            Text(item.word).fontSize(15).fontWeight(FontWeight.Medium).fontColor(TEXT);
-            Text(item.hint).fontSize(11).fontColor(MUTED);
+            Text(item.word).fontSize(15).fontWeight(FontWeight.Medium).fontColor(this.t().text);
+            Text(item.hint).fontSize(11).fontColor(this.t().muted);
           }.alignItems(HorizontalAlign.Start).layoutWeight(1);
-          SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([MUTED]);
+          SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([this.t().muted]);
         }
         .height(52).width('100%').padding({ right: 4 }).accessibilityText('搜索' + item.word)
         .onClick(() => this.startSearch(item.word));
@@ -6743,16 +6860,16 @@ struct Index {
   @Builder
   floatingSearchInput() {
     Row({ space: 6 }) {
-      SymbolGlyph($r('sys.symbol.magnifyingglass')).fontSize(17).fontColor([MUTED]);
+      SymbolGlyph($r('sys.symbol.magnifyingglass')).fontSize(17).fontColor([this.t().muted]);
       TextInput({ placeholder: '歌曲、歌手或专辑名', text: this.keyword })
         .layoutWeight(1)
         .height(44 - 4 * this.searchScrollProgress)
         .padding({ left: 3, right: 3 })
         .backgroundColor('transparent')
         .fontSize(14)
-        .fontColor(TEXT)
-        .placeholderColor(MUTED)
-        .caretColor(MINT)
+        .fontColor(this.t().text)
+        .placeholderColor(this.t().muted)
+        .caretColor(this.t().accent)
         .enterKeyType(EnterKeyType.Search)
         .maxLength(100)
         .onChange((value) => this.keyword = value)
@@ -6761,7 +6878,7 @@ struct Index {
         CircleIconButton({
           symbol: $r('sys.symbol.xmark'),
           label: '清空搜索',
-          iconColor: MUTED,
+          iconColor: this.t().muted,
           bgColor: 'transparent',
           btnSize: 30,
           glyphSize: 13,
@@ -6779,8 +6896,8 @@ struct Index {
         CircleIconButton({
           symbol: $r('sys.symbol.arrow_right'),
           label: '搜索',
-          iconColor: DARK,
-          bgColor: MINT,
+          iconColor: this.t().onAccent,
+          bgColor: this.t().accent,
           btnSize: 30,
           glyphSize: 14,
           onTap: () => this.startSearch(this.keyword)
@@ -6794,10 +6911,11 @@ struct Index {
     .backgroundEffect({
       radius: 28,
       saturation: 1.18,
-      brightness: 0.96,
-      color: '#7A18251F'
+      brightness: this.isDark ? 0.96 : 1.04,
+      color: this.t().searchBarTint
     })
-    .shadow({ radius: 16, color: '#40020805', offsetY: 4 })
+    .border(this.isDark ? { width: 0 } : { width: 0.7, color: this.t().line })
+    .shadow({ radius: 16, color: this.t().shadowColor, offsetY: 4 })
     .position({
       x: 20 + 74 * this.searchScrollProgress,
       y: (this.topSafeHeight() + 4) - (HEADER_BAR_HEIGHT - 1) * this.searchScrollProgress
@@ -6809,16 +6927,17 @@ struct Index {
     if (this.searchHistory.length > 0) {
       Column({ space: 10 }) {
         Row() {
-          Text('搜索历史').fontSize(18).fontWeight(FontWeight.Bold).fontColor(TEXT);
+          Text('搜索历史').fontSize(18).fontWeight(FontWeight.Bold).fontColor(this.t().text);
           Blank();
           Row() {
-            SymbolGlyph($r('sys.symbol.trash')).fontSize(16).fontColor([MUTED]);
+            SymbolGlyph($r('sys.symbol.trash')).fontSize(16).fontColor([this.t().muted]);
           }
           .width(32)
           .height(32)
           .borderRadius(16)
           .justifyContent(FlexAlign.Center)
-          .backgroundColor(SURFACE)
+          .backgroundColor(this.t().surface)
+          .border(this.isDark ? { width: 0 } : { width: 0.6, color: this.t().line })
           .accessibilityText('清空搜索历史')
           .onClick(() => this.clearSearchHistory());
         }.width('100%');
@@ -6829,24 +6948,25 @@ struct Index {
               Text(item)
                 .fontSize(13)
                 .fontWeight(FontWeight.Medium)
-                .fontColor(TEXT)
+                .fontColor(this.t().text)
                 .constraintSize({ maxWidth: 168 })
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis });
               Row() {
-                SymbolGlyph($r('sys.symbol.xmark')).fontSize(9).fontColor([MUTED]);
+                SymbolGlyph($r('sys.symbol.xmark')).fontSize(9).fontColor([this.t().muted]);
               }
               .width(16)
               .height(16)
               .borderRadius(8)
               .justifyContent(FlexAlign.Center)
-              .backgroundColor('#1AFFFFFF')
+              .backgroundColor(this.t().closeBtnBg)
               .onClick(() => this.removeSearchHistoryItem(item));
             }
             .height(32)
             .padding({ left: 12, right: 8 })
             .borderRadius(RADIUS_PILL)
-            .backgroundColor(SURFACE)
+            .backgroundColor(this.t().surface)
+            .border(this.isDark ? { width: 0 } : { width: 0.6, color: this.t().line })
             .margin({ right: 8, bottom: 8 })
             .onClick(() => this.startSearch(item));
           }, (item: string) => 'hist:' + item);
@@ -6859,9 +6979,9 @@ struct Index {
   hotSearchRankCard(title: string, accent: string, items: HotSearchItem[], platformId: string) {
     Column({ space: 10 }) {
       Row({ space: 8 }) {
-        Text(title).fontSize(17).fontWeight(FontWeight.Bold).fontColor(TEXT);
+        Text(title).fontSize(17).fontWeight(FontWeight.Bold).fontColor(this.t().text);
         Row() {
-          SymbolGlyph($r('sys.symbol.flame_fill')).fontSize(12).fontColor([DARK]);
+          SymbolGlyph($r('sys.symbol.flame_fill')).fontSize(12).fontColor([this.t().onAccent]);
         }
         .width(22)
         .height(22)
@@ -6871,7 +6991,7 @@ struct Index {
         Blank();
         Text(platformId === 'tx' ? 'QQ官方' : '网易云官方')
           .fontSize(10)
-          .fontColor(MUTED);
+          .fontColor(this.t().muted);
       }.width('100%').alignItems(VerticalAlign.Center);
 
       if (items.length === 0) {
@@ -6881,7 +7001,7 @@ struct Index {
           }
           Text(this.hotSearchLoading ? '正在获取实时热搜…' : '暂未获取到热搜榜')
             .fontSize(12)
-            .fontColor(MUTED);
+            .fontColor(this.t().muted);
         }.width('100%').height(220).justifyContent(FlexAlign.Center);
       } else {
         Column({ space: 2 }) {
@@ -6891,12 +7011,12 @@ struct Index {
                 .width(18)
                 .fontSize(14)
                 .fontWeight(idx < 3 ? FontWeight.Bold : FontWeight.Medium)
-                .fontColor(idx === 0 ? '#FF6B7F' : (idx < 3 ? accent : MUTED))
+                .fontColor(idx === 0 ? '#E84961' : (idx < 3 ? accent : this.t().muted))
                 .textAlign(TextAlign.Center);
               Text(entry.word)
                 .fontSize(14)
                 .fontWeight(idx < 3 ? FontWeight.Medium : FontWeight.Normal)
-                .fontColor(TEXT)
+                .fontColor(this.t().text)
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .layoutWeight(1);
@@ -6904,7 +7024,7 @@ struct Index {
                 Text(entry.badge)
                   .fontSize(9)
                   .fontWeight(FontWeight.Bold)
-                  .fontColor(entry.badge === '新' ? DARK : '#FFFFFF')
+                  .fontColor(entry.badge === '新' ? this.t().onAccent : '#FFFFFF')
                   .padding({ left: 5, right: 5, top: 2, bottom: 2 })
                   .borderRadius(6)
                   .backgroundColor(entry.badge === '新' ? accent : '#D94B63');
@@ -6921,7 +7041,8 @@ struct Index {
     .width(Math.max(256, Math.round(this.shellWidth * 0.74)))
     .padding({ left: 16, right: 16, top: 15, bottom: 14 })
     .borderRadius(RADIUS_CARD)
-    .backgroundColor(SURFACE)
+    .backgroundColor(this.t().surface)
+    .border(this.isDark ? { width: 0 } : { width: 0.7, color: this.t().line })
     .alignItems(HorizontalAlign.Start);
   }
 
@@ -6956,13 +7077,14 @@ struct Index {
       Text(label)
         .fontSize(13)
         .fontWeight(this.searchResultTab === tab ? FontWeight.Bold : FontWeight.Medium)
-        .fontColor(this.searchResultTab === tab ? DARK : TEXT);
+        .fontColor(this.searchResultTab === tab ? this.t().onAccent : this.t().text);
     }
     .height(32)
     .padding({ left: 16, right: 16 })
     .borderRadius(16)
     .justifyContent(FlexAlign.Center)
-    .backgroundColor(this.searchResultTab === tab ? MINT : SURFACE)
+    .backgroundColor(this.searchResultTab === tab ? this.t().accent : this.t().surface)
+    .border(this.searchResultTab !== tab && !this.isDark ? { width: 0.6, color: this.t().line } : { width: 0 })
     .onClick(() => this.switchSearchResultTab(tab));
   }
 
@@ -6994,7 +7116,7 @@ struct Index {
         Text(highlightHero ? ('歌手：' + artist.name) : artist.name)
           .fontSize(highlightHero ? 16 : 15)
           .fontWeight(FontWeight.Bold)
-          .fontColor(TEXT)
+          .fontColor(this.t().text)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis });
         if (artist.musicSize > 0 || artist.albumSize > 0) {
@@ -7004,25 +7126,25 @@ struct Index {
               (artist.albumSize > 0 ? ('专辑: ' + artist.albumSize) : '')
           )
             .fontSize(12)
-            .fontColor(MUTED)
+            .fontColor(this.t().muted)
             .maxLines(1);
         } else {
           Text(artist.platform === 'tx' ? 'QQ 音乐官方歌手' : '网易云官方歌手')
             .fontSize(12)
-            .fontColor(MUTED);
+            .fontColor(this.t().muted);
         }
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1);
 
       Row({ space: 3 }) {
-        Text('主页').fontSize(12).fontWeight(FontWeight.Medium).fontColor(MINT);
-        SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(11).fontColor([MINT]);
+        Text('主页').fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.t().accent);
+        SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(11).fontColor([this.t().accent]);
       }
       .height(30)
       .padding({ left: 12, right: 10 })
       .borderRadius(15)
-      .backgroundColor('#20A9EFAD');
+      .backgroundColor(this.t().accentSoftBg);
     }
     .width('100%')
     .padding({ top: 8, bottom: 8 })
@@ -7058,19 +7180,19 @@ struct Index {
         Text(album.name)
           .fontSize(15)
           .fontWeight(FontWeight.Medium)
-          .fontColor(TEXT)
+          .fontColor(this.t().text)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis });
         Text((album.artist || '未知歌手') + (album.publishDate ? ('  |  ' + album.publishDate) : ''))
           .fontSize(12)
-          .fontColor(MUTED)
+          .fontColor(this.t().muted)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis });
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1);
 
-      SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([MUTED]);
+      SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([this.t().muted]);
     }
     .width('100%')
     .padding({ top: 7, bottom: 7 })
@@ -7106,7 +7228,7 @@ struct Index {
         Text(pl.name)
           .fontSize(15)
           .fontWeight(FontWeight.Medium)
-          .fontColor(TEXT)
+          .fontColor(this.t().text)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis });
         Text(
@@ -7115,14 +7237,14 @@ struct Index {
             (pl.creator || '官方歌单')
         )
           .fontSize(12)
-          .fontColor(MUTED)
+          .fontColor(this.t().muted)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis });
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1);
 
-      SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([MUTED]);
+      SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([this.t().muted]);
     }
     .width('100%')
     .padding({ top: 7, bottom: 7 })
@@ -7175,10 +7297,10 @@ struct Index {
             // Dual Side-by-Side Official Hot Search Cards (网易云热搜榜 & QQ音乐热搜榜)
             List({ space: 12 }) {
               ListItem() {
-                this.hotSearchRankCard('网易云热搜榜', MINT, this.wyHotSearch, 'wy');
+                this.hotSearchRankCard('网易云热搜榜', this.t().accent, this.wyHotSearch, 'wy');
               }
               ListItem() {
-                this.hotSearchRankCard('QQ音乐热搜榜', '#9EE8E5', this.qqHotSearch, 'tx');
+                this.hotSearchRankCard('QQ音乐热搜榜', this.t().qqAccent, this.qqHotSearch, 'tx');
               }
             }
             .listDirection(Axis.Horizontal)
@@ -7192,11 +7314,11 @@ struct Index {
             if (this.hotSearchPlaylistsPairs().length > 0) {
               Column({ space: 12 }) {
                 Row() {
-                  Text('热搜歌单').fontSize(18).fontWeight(FontWeight.Bold).fontColor(TEXT);
+                  Text('热搜歌单').fontSize(18).fontWeight(FontWeight.Bold).fontColor(this.t().text);
                   Blank();
                   Text('全部歌单 ›')
                     .fontSize(13)
-                    .fontColor(MINT)
+                    .fontColor(this.t().accent)
                     .onClick(() => this.openDiscover(0, 1, '全部'));
                 }.width('100%');
 
@@ -7247,7 +7369,7 @@ struct Index {
                           Text(pl.name)
                             .fontSize(13)
                             .fontWeight(FontWeight.Bold)
-                            .fontColor(TEXT)
+                            .fontColor(this.t().text)
                             .maxLines(2)
                             .textOverflow({ overflow: TextOverflow.Ellipsis })
                             .width('100%');
@@ -7340,14 +7462,14 @@ struct Index {
                         Text(alb.name)
                           .fontSize(12)
                           .fontWeight(FontWeight.Medium)
-                          .fontColor(TEXT)
+                          .fontColor(this.t().text)
                           .maxLines(2)
                           .textOverflow({ overflow: TextOverflow.Ellipsis })
                           .width('100%');
                         if (alb.publishDate) {
                           Text(alb.publishDate)
                             .fontSize(10)
-                            .fontColor(MUTED)
+                            .fontColor(this.t().muted)
                             .maxLines(1);
                         }
                       }
@@ -7371,15 +7493,15 @@ struct Index {
           if (this.results.length > 0) {
             ListItem() {
               Row({ space: 9 }) {
-                Text('歌曲').fontSize(19).fontWeight(FontWeight.Bold).fontColor(TEXT);
+                Text('歌曲').fontSize(19).fontWeight(FontWeight.Bold).fontColor(this.t().text);
                 Row() {
-                  SymbolGlyph($r('sys.symbol.play_fill')).fontSize(12).fontColor([DARK]);
+                  SymbolGlyph($r('sys.symbol.play_fill')).fontSize(12).fontColor([this.t().onAccent]);
                 }
                 .width(24)
                 .height(24)
                 .borderRadius(12)
                 .justifyContent(FlexAlign.Center)
-                .backgroundColor(MINT)
+                .backgroundColor(this.t().accent)
                 .accessibilityText('播放全部搜索歌曲')
                 .onClick(() => this.selectSong(this.results[0], this.results));
                 Blank();
@@ -7408,8 +7530,8 @@ struct Index {
             if (this.results.length > 6 || this.hasMore) {
               ListItem() {
                 Row({ space: 4 }) {
-                  Text('查看更多歌曲').fontSize(13).fontColor(MUTED);
-                  SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(12).fontColor([MUTED]);
+                  Text('查看更多歌曲').fontSize(13).fontColor(this.t().muted);
+                  SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(12).fontColor([this.t().muted]);
                 }
                 .width('100%')
                 .height(38)
@@ -7419,12 +7541,12 @@ struct Index {
             }
           }
 
-          // 3. Artists Section (歌手 — Reference Screenshot 2)
+          // 3. Artists Section
           if (this.searchArtists.length > 0) {
             ListItem() {
               Column({ space: 6 }) {
-                Divider().color('#14FFFFFF').margin({ top: 6, bottom: 6 });
-                Text('歌手').fontSize(19).fontWeight(FontWeight.Bold).fontColor(TEXT).width('100%');
+                Divider().color(this.t().divider).margin({ top: 6, bottom: 6 });
+                Text('歌手').fontSize(19).fontWeight(FontWeight.Bold).fontColor(this.t().text).width('100%');
               }.width('100%');
             }
             ForEach(this.searchArtists.slice(0, 3), (artist: SearchArtistItem) => {
@@ -7435,8 +7557,8 @@ struct Index {
             if (this.searchArtists.length > 3 || this.searchArtistsHasMore) {
               ListItem() {
                 Row({ space: 4 }) {
-                  Text('查看更多').fontSize(13).fontColor(MUTED);
-                  SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(12).fontColor([MUTED]);
+                  Text('查看更多').fontSize(13).fontColor(this.t().muted);
+                  SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(12).fontColor([this.t().muted]);
                 }
                 .width('100%')
                 .height(36)
@@ -7446,12 +7568,12 @@ struct Index {
             }
           }
 
-          // 4. Albums Section (专辑 — Reference Screenshot 2)
+          // 4. Albums Section
           if (this.searchAlbums.length > 0) {
             ListItem() {
               Column({ space: 6 }) {
-                Divider().color('#14FFFFFF').margin({ top: 6, bottom: 6 });
-                Text('专辑').fontSize(19).fontWeight(FontWeight.Bold).fontColor(TEXT).width('100%');
+                Divider().color(this.t().divider).margin({ top: 6, bottom: 6 });
+                Text('专辑').fontSize(19).fontWeight(FontWeight.Bold).fontColor(this.t().text).width('100%');
               }.width('100%');
             }
             ForEach(this.searchAlbums.slice(0, 3), (album: SearchAlbumItem) => {
@@ -7462,8 +7584,8 @@ struct Index {
             if (this.searchAlbums.length > 3 || this.searchAlbumsHasMore) {
               ListItem() {
                 Row({ space: 4 }) {
-                  Text('查看更多').fontSize(13).fontColor(MUTED);
-                  SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(12).fontColor([MUTED]);
+                  Text('查看更多').fontSize(13).fontColor(this.t().muted);
+                  SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(12).fontColor([this.t().muted]);
                 }
                 .width('100%')
                 .height(36)
@@ -7473,12 +7595,12 @@ struct Index {
             }
           }
 
-          // 5. Playlists Section (歌单 — Reference Screenshot 3)
+          // 5. Playlists Section
           if (this.searchPlaylists.length > 0) {
             ListItem() {
               Column({ space: 6 }) {
-                Divider().color('#14FFFFFF').margin({ top: 6, bottom: 6 });
-                Text('歌单').fontSize(19).fontWeight(FontWeight.Bold).fontColor(TEXT).width('100%');
+                Divider().color(this.t().divider).margin({ top: 6, bottom: 6 });
+                Text('歌单').fontSize(19).fontWeight(FontWeight.Bold).fontColor(this.t().text).width('100%');
               }.width('100%');
             }
             ForEach(this.searchPlaylists.slice(0, 5), (pl: NeteasePlaylistSummary) => {
@@ -7489,8 +7611,8 @@ struct Index {
             if (this.searchPlaylists.length > 5 || this.searchPlaylistsHasMore) {
               ListItem() {
                 Row({ space: 4 }) {
-                  Text('查看更多').fontSize(13).fontColor(MUTED);
-                  SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(12).fontColor([MUTED]);
+                  Text('查看更多').fontSize(13).fontColor(this.t().muted);
+                  SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(12).fontColor([this.t().muted]);
                 }
                 .width('100%')
                 .height(36)
@@ -7536,7 +7658,7 @@ struct Index {
               Blank().height(this.topSafeHeight() + 62);
               this.searchEngineToolbar();
               Text('“' + this.activeQuery + '” · ' + sourceLabel(this.lxSearchPlatform) + ' 歌曲 (' + this.results.length + ' 首)')
-                .fontSize(12).fontColor(MUTED).width('100%').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis });
+                .fontSize(12).fontColor(this.t().muted).width('100%').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis });
             }.width('100%').padding({ bottom: 4 });
           }
           if (this.results.length === 0) {
@@ -7567,7 +7689,7 @@ struct Index {
               ListItem() {
                 Column({ space: 8 }) {
                   if (this.searching) {
-                    LoadingProgress().width(27).height(27).color(MINT);
+                    LoadingProgress().width(27).height(27).color(this.t().accent);
                   } else {
                     ActionPill({ label: '加载更多歌曲', selected: false, onTap: () => this.search(this.activeQuery, true) });
                   }
@@ -7610,7 +7732,7 @@ struct Index {
               ListItem() {
                 Row() {
                   if (this.searchPlaylistsLoading) {
-                    LoadingProgress().width(26).height(26).color(MINT);
+                    LoadingProgress().width(26).height(26).color(this.t().accent);
                   } else {
                     ActionPill({ label: '加载更多歌单', selected: false, onTap: () => this.loadMoreSearchPlaylists() });
                   }
@@ -7653,7 +7775,7 @@ struct Index {
               ListItem() {
                 Row() {
                   if (this.searchArtistsLoading) {
-                    LoadingProgress().width(26).height(26).color(MINT);
+                    LoadingProgress().width(26).height(26).color(this.t().accent);
                   } else {
                     ActionPill({ label: '加载更多歌手', selected: false, onTap: () => this.loadMoreSearchArtists() });
                   }
@@ -7696,7 +7818,7 @@ struct Index {
               ListItem() {
                 Row() {
                   if (this.searchAlbumsLoading) {
-                    LoadingProgress().width(26).height(26).color(MINT);
+                    LoadingProgress().width(26).height(26).color(this.t().accent);
                   } else {
                     ActionPill({ label: '加载更多专辑', selected: false, onTap: () => this.loadMoreSearchAlbums() });
                   }
@@ -7726,23 +7848,23 @@ struct Index {
     Row({ space: 10 }) {
       TrackCover({ dimension: 42, radius: 10, imageUrl: summary.coverUrl });
       Column({ space: 3 }) {
-        Text(summary.name).fontSize(14).fontWeight(FontWeight.Medium).fontColor(TEXT)
+        Text(summary.name).fontSize(14).fontWeight(FontWeight.Medium).fontColor(this.t().text)
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis });
         Text(summary.trackCount + ' 首 · ' + summary.creator + (summary.subscribed ? ' · 收藏' : ''))
-          .fontSize(11).fontColor(MUTED)
+          .fontSize(11).fontColor(this.t().muted)
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis });
       }.alignItems(HorizontalAlign.Start).layoutWeight(1);
 
       if (this.loadingPlaylistId === summary.id) {
-        LoadingProgress().width(20).height(20).color(MINT);
+        LoadingProgress().width(20).height(20).color(this.t().accent);
       } else {
         Button(this.playlists.some((p) => p.id === summary.id) ? '更新' : '导入', { type: ButtonType.Capsule, stateEffect: false })
           .height(30)
           .padding({ left: 14, right: 14 })
           .fontSize(12)
           .fontWeight(FontWeight.Medium)
-          .fontColor(this.playlists.some((p) => p.id === summary.id) ? TEXT : DARK)
-          .backgroundColor(this.playlists.some((p) => p.id === summary.id) ? SURFACE_ALT : MINT)
+          .fontColor(this.playlists.some((p) => p.id === summary.id) ? this.t().text : this.t().onAccent)
+          .backgroundColor(this.playlists.some((p) => p.id === summary.id) ? this.t().surfaceAlt : this.t().accent)
           .onClick(() => this.importById(summary.id, false));
       }
     }.width('100%').padding({ top: 7, bottom: 7 }).alignItems(VerticalAlign.Center);
@@ -7751,29 +7873,26 @@ struct Index {
   @Builder
   neteaseImportSheet() {
     Stack({ alignContent: Alignment.Bottom }) {
-      // Clean dark scrim (NO full-screen backdropBlur so closing never flashes a frosted glass veil!)
       Column()
         .width('100%')
         .height('100%')
-        .backgroundColor('#76060A08')
+        .backgroundColor(this.t().scrim)
         .onClick(() => this.closeImportSheet());
 
-      // Borderless Frosted Huawei Music Style Bottom Sheet
       Column() {
-        // Header row: Title + subtitle + circular close button
         Row({ space: 12 }) {
           Column({ space: 3 }) {
             Text('导入歌单')
               .fontSize(20)
               .fontWeight(FontWeight.Bold)
-              .fontColor(TEXT)
+              .fontColor(this.t().text)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis });
             Text(this.neteaseAccount
               ? ('已登录网易云：' + this.neteaseAccount.nickname + ' · 同时支持 QQ 音乐歌单链接')
               : '支持网易云与 QQ 音乐歌单链接 / ID 及网易云账号歌单')
               .fontSize(12)
-              .fontColor(MUTED)
+              .fontColor(this.t().muted)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis });
           }
@@ -7781,27 +7900,26 @@ struct Index {
           .layoutWeight(1);
 
           Row() {
-            SymbolGlyph($r('sys.symbol.xmark')).fontSize(16).fontColor([TEXT]);
+            SymbolGlyph($r('sys.symbol.xmark')).fontSize(16).fontColor([this.t().text]);
           }
           .width(34)
           .height(34)
           .borderRadius(17)
           .justifyContent(FlexAlign.Center)
-          .backgroundColor('#28FFFFFF')
+          .backgroundColor(this.t().closeBtnBg)
           .accessibilityText('关闭导入歌单面板')
           .onClick(() => this.closeImportSheet());
         }
         .width('100%')
         .padding({ left: 22, right: 20, top: 20, bottom: 12 });
 
-        // Pinned 3-mode segmented switcher
         Row() {
           Row({ space: 4 }) {
             Button('我的账号', { type: ButtonType.Capsule, stateEffect: false })
               .layoutWeight(1).height(32).fontSize(12)
               .fontWeight(this.importMode === ImportMode.Account ? FontWeight.Bold : FontWeight.Medium)
-              .backgroundColor(this.importMode === ImportMode.Account ? MINT : 'transparent')
-              .fontColor(this.importMode === ImportMode.Account ? DARK : MUTED)
+              .backgroundColor(this.importMode === ImportMode.Account ? this.t().accent : 'transparent')
+              .fontColor(this.importMode === ImportMode.Account ? this.t().onAccent : this.t().muted)
               .onClick(() => {
                 this.importMode = ImportMode.Account;
                 this.importError = '';
@@ -7812,8 +7930,8 @@ struct Index {
             Button('歌单链接 / ID', { type: ButtonType.Capsule, stateEffect: false })
               .layoutWeight(1).height(32).fontSize(12)
               .fontWeight(this.importMode === ImportMode.Playlist ? FontWeight.Bold : FontWeight.Medium)
-              .backgroundColor(this.importMode === ImportMode.Playlist ? MINT : 'transparent')
-              .fontColor(this.importMode === ImportMode.Playlist ? DARK : MUTED)
+              .backgroundColor(this.importMode === ImportMode.Playlist ? this.t().accent : 'transparent')
+              .fontColor(this.importMode === ImportMode.Playlist ? this.t().onAccent : this.t().muted)
               .onClick(() => {
                 this.importMode = ImportMode.Playlist;
                 this.importError = '';
@@ -7821,8 +7939,8 @@ struct Index {
             Button('网易云 UID', { type: ButtonType.Capsule, stateEffect: false })
               .layoutWeight(1).height(32).fontSize(12)
               .fontWeight(this.importMode === ImportMode.UserUid ? FontWeight.Bold : FontWeight.Medium)
-              .backgroundColor(this.importMode === ImportMode.UserUid ? MINT : 'transparent')
-              .fontColor(this.importMode === ImportMode.UserUid ? DARK : MUTED)
+              .backgroundColor(this.importMode === ImportMode.UserUid ? this.t().accent : 'transparent')
+              .fontColor(this.importMode === ImportMode.UserUid ? this.t().onAccent : this.t().muted)
               .onClick(() => {
                 this.importMode = ImportMode.UserUid;
                 this.importError = '';
@@ -7831,12 +7949,11 @@ struct Index {
           .width('100%')
           .padding(3)
           .borderRadius(18)
-          .backgroundColor('#1C2621');
+          .backgroundColor(this.t().surfaceInset);
         }
         .width('100%')
         .padding({ left: 20, right: 20, bottom: 8 });
 
-        // Scrollable sheet body with soft top transition veil (zero nested-scroll conflict!)
         Stack({ alignContent: Alignment.Top }) {
           Scroll() {
             Column({ space: 12 }) {
@@ -7844,7 +7961,7 @@ struct Index {
                 if (!this.neteaseAccount) {
                   Column({ space: 12 }) {
                     Text('登录网易云账号后，可直接浏览并一键将你的全部歌单（含隐私与收藏歌单）导入到「我的歌单」。')
-                      .fontSize(13).fontColor(MUTED).lineHeight(20).width('100%');
+                      .fontSize(13).fontColor(this.t().muted).lineHeight(20).width('100%');
                     ActionPill({
                       label: '立即登录网易云',
                       selected: true,
@@ -7856,16 +7973,16 @@ struct Index {
                 } else {
                   Row({ space: 8 }) {
                     Text(this.neteaseAccount.nickname + ' 的网易云歌单（' + this.accountPlaylists.length + '）')
-                      .fontSize(12).fontColor(MUTED).layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis });
+                      .fontSize(12).fontColor(this.t().muted).layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis });
                     Text(this.accountPlaylistsLoading ? '加载中…' : '刷新列表')
-                      .fontSize(12).fontWeight(FontWeight.Medium).fontColor(MINT)
+                      .fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.t().accent)
                       .onClick(() => this.loadAccountPlaylists(false));
                   }.width('100%').alignItems(VerticalAlign.Center);
 
                   if (this.accountPlaylistsLoading && this.accountPlaylists.length === 0) {
                     Row({ space: 10 }) {
-                      LoadingProgress().width(22).height(22).color(MINT);
-                      Text('正在读取登录账号下的全部歌单…').fontSize(13).fontColor(MUTED);
+                      LoadingProgress().width(22).height(22).color(this.t().accent);
+                      Text('正在读取登录账号下的全部歌单…').fontSize(13).fontColor(this.t().muted);
                     }.width('100%').padding({ top: 18, bottom: 18 });
                   } else if (this.accountPlaylists.length > 0) {
                     Column() {
@@ -7873,7 +7990,7 @@ struct Index {
                         Column() {
                           this.importSummaryRow(summary, 'acc_pl');
                           if (index < this.accountPlaylists.length - 1) {
-                            Divider().color('#14FFFFFF').strokeWidth(0.5).margin({ left: 52 });
+                            Divider().color(this.t().divider).strokeWidth(0.5).margin({ left: 52 });
                           }
                         }.width('100%');
                       }, (summary: NeteasePlaylistSummary) => 'acc_pl:' + summary.id + ':' +
@@ -7882,13 +7999,13 @@ struct Index {
                     }.width('100%');
                   } else {
                     Text('未读取到歌单，点击右上角「刷新列表」重试。')
-                      .fontSize(13).fontColor(MUTED).width('100%').padding({ top: 14, bottom: 14 });
+                      .fontSize(13).fontColor(this.t().muted).width('100%').padding({ top: 14, bottom: 14 });
                   }
                 }
               } else {
                 if (this.importMode === ImportMode.Playlist) {
                   Row({ space: 8 }) {
-                    Text('平台识别').fontSize(12).fontColor(MUTED);
+                    Text('平台识别').fontSize(12).fontColor(this.t().muted);
                     ActionPill({
                       label: '自动识别',
                       selected: this.importPlatform === 'auto',
@@ -7922,8 +8039,8 @@ struct Index {
                     : '输入网易云用户 UID 或个人主页链接',
                   text: this.importInput
                 })
-                  .width('100%').height(46).padding({ left: 13, right: 13 }).backgroundColor('#202B25').borderRadius(13)
-                  .fontSize(13).fontColor(TEXT).placeholderColor(MUTED).caretColor(MINT)
+                  .width('100%').height(46).padding({ left: 13, right: 13 }).backgroundColor(this.t().inputBg).borderRadius(13)
+                  .fontSize(13).fontColor(this.t().text).placeholderColor(this.t().muted).caretColor(this.t().accent)
                   .enterKeyType(EnterKeyType.Done)
                   .onChange((value) => {
                     this.importInput = value;
@@ -7949,28 +8066,28 @@ struct Index {
                     });
                   Blank();
                   if (this.importing) {
-                    LoadingProgress().width(24).height(24).color(MINT);
+                    LoadingProgress().width(24).height(24).color(this.t().accent);
                   } else {
                     Button(this.importMode === ImportMode.Playlist ? '导入到我的歌单' : '查询歌单', { type: ButtonType.Capsule })
                       .height(34).padding({ left: 16, right: 16 }).fontSize(12).fontWeight(FontWeight.Bold)
-                      .backgroundColor(MINT).fontColor(DARK)
+                      .backgroundColor(this.t().accent).fontColor(this.t().onAccent)
                       .onClick(() => this.submitImport());
                   }
                 }.width('100%');
 
                 if (this.importError) {
-                  Text(this.importError).fontSize(12).fontColor('#FFD2A9').lineHeight(18).width('100%');
+                  Text(this.importError).fontSize(12).fontColor(this.t().warnText).lineHeight(18).width('100%');
                 }
 
                 if (this.importMode === ImportMode.UserUid && this.uidPlaylists.length > 0) {
                   Column({ space: 6 }) {
                     Text('选择要导入的歌单（' + this.uidPlaylists.length + '）')
-                      .fontSize(12).fontColor(MUTED).width('100%');
+                      .fontSize(12).fontColor(this.t().muted).width('100%');
                     ForEach(this.uidPlaylists, (summary: NeteasePlaylistSummary, index: number) => {
                       Column() {
                         this.importSummaryRow(summary, 'uid_pl');
                         if (index < this.uidPlaylists.length - 1) {
-                          Divider().color('#14FFFFFF').strokeWidth(0.5).margin({ left: 52 });
+                          Divider().color(this.t().divider).strokeWidth(0.5).margin({ left: 52 });
                         }
                       }.width('100%');
                     }, (summary: NeteasePlaylistSummary) => 'uid_pl:' + summary.id + ':' +
@@ -7988,13 +8105,12 @@ struct Index {
           .scrollBar(BarState.Off)
           .edgeEffect(EdgeEffect.Spring);
 
-          // Soft top transition veil under sheet header (matches SongDetailSheet)
           Column()
             .width('100%')
             .height(14)
             .linearGradient({
               angle: 180,
-              colors: [['#D8161C19', 0], ['#00161C19', 1]]
+              colors: [[this.t().sheetTopFade0, 0], [this.t().sheetTopFade1, 1]]
             })
             .hitTestBehavior(HitTestMode.None);
         }
@@ -8002,7 +8118,7 @@ struct Index {
       }
       .width('100%')
       .borderRadius({ topLeft: RADIUS_SHEET, topRight: RADIUS_SHEET, bottomLeft: 0, bottomRight: 0 })
-      .backgroundColor('#F21C2220')
+      .backgroundColor(this.t().sheetBg)
       .clip(true)
       .transition(
         TransitionEffect.asymmetric(
@@ -8048,10 +8164,10 @@ struct Index {
           .margin({ top: 8, right: 8 });
       }.width('100%').aspectRatio(1).borderRadius(RADIUS_COVER).clip(true);
 
-      Text(sheet.name).fontSize(14).fontWeight(FontWeight.Bold).fontColor(TEXT)
+      Text(sheet.name).fontSize(14).fontWeight(FontWeight.Bold).fontColor(this.t().text)
         .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%');
       Text(sheet.loaded ? (sheet.trackCount + ' 首 · ' + sheet.creator) : ('点击加载 · ' + sheet.creator))
-        .fontSize(11).fontColor(MUTED)
+        .fontSize(11).fontColor(this.t().muted)
         .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%');
     }
     .layoutWeight(1)
@@ -8086,8 +8202,8 @@ struct Index {
           Blank();
           if (pl.playCount > 0) {
             Row({ space: 3 }) {
-              SymbolGlyph($r('sys.symbol.play_fill')).fontSize(9).fontColor([TEXT]);
-              Text(formatPlayCount(pl.playCount)).fontSize(10).fontWeight(FontWeight.Medium).fontColor(TEXT);
+              SymbolGlyph($r('sys.symbol.play_fill')).fontSize(9).fontColor(['#FFFFFF']);
+              Text(formatPlayCount(pl.playCount)).fontSize(10).fontWeight(FontWeight.Medium).fontColor('#FFFFFF');
             }
             .padding({ left: 6, right: 7, top: 2, bottom: 2 }).borderRadius(9)
             .backgroundColor('#880D1411');
@@ -8097,9 +8213,9 @@ struct Index {
         .padding({ left: 8, right: 8, top: 8 });
       }.width('100%').aspectRatio(1).borderRadius(RADIUS_COVER).clip(true);
 
-      Text(pl.name).fontSize(14).fontWeight(FontWeight.Bold).fontColor(TEXT)
+      Text(pl.name).fontSize(14).fontWeight(FontWeight.Bold).fontColor(this.t().text)
         .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%');
-      Text(pl.songs.length + ' 首 · ' + pl.creator).fontSize(11).fontColor(MUTED)
+      Text(pl.songs.length + ' 首 · ' + pl.creator).fontSize(11).fontColor(this.t().muted)
         .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%');
     }
     .layoutWeight(1)
@@ -8114,7 +8230,7 @@ struct Index {
       Column({ space: 16 }) {
         Blank().height(this.topSafeHeight() + 2);
 
-        // My Favorites Hero Card (100% synced with NetEase Cloud '我喜欢的音乐' — NO local-only favorites!)
+        // My Favorites Hero Card
         Row({ space: 14 }) {
           Stack({ alignContent: Alignment.Center }) {
             Column()
@@ -8131,17 +8247,17 @@ struct Index {
               Text(this.neteaseAccount ? this.cloudLikePlaylistName : '我喜欢的音乐')
                 .fontSize(17)
                 .fontWeight(FontWeight.Bold)
-                .fontColor(TEXT)
+                .fontColor(this.t().text)
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis });
               if (this.neteaseAccount) {
                 Text('网易云同步')
                   .fontSize(10)
                   .fontWeight(FontWeight.Medium)
-                  .fontColor(DARK)
+                  .fontColor(this.t().onAccent)
                   .padding({ left: 6, right: 6, top: 2, bottom: 2 })
                   .borderRadius(6)
-                  .backgroundColor(MINT);
+                  .backgroundColor(this.t().accent);
               }
             }.alignItems(VerticalAlign.Center);
             Text(this.neteaseAccount
@@ -8150,7 +8266,7 @@ struct Index {
                 : ((this.cloudLikeTotalCount || this.saved.length) + ' 首云端红心 · ' + this.neteaseAccount.nickname))
               : '登录网易云账号，红心与喜欢歌单实时同步')
               .fontSize(12)
-              .fontColor(MUTED)
+              .fontColor(this.t().muted)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis });
           }.alignItems(HorizontalAlign.Start).layoutWeight(1);
@@ -8158,17 +8274,18 @@ struct Index {
             CircleIconButton({
               symbol: $r('sys.symbol.play_fill'),
               label: '播放全部喜欢',
-              iconColor: DARK,
-              bgColor: MINT,
+              iconColor: this.t().onAccent,
+              bgColor: this.t().accent,
               btnSize: 36,
               glyphSize: 15,
               onTap: () => this.selectSong(this.saved[0], this.saved)
             });
           } else {
-            SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(15).fontColor([MINT]);
+            SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(15).fontColor([this.t().accent]);
           }
         }
-        .width('100%').padding(14).backgroundColor(SURFACE).borderRadius(RADIUS_CARD)
+        .width('100%').padding(14).backgroundColor(this.t().surface).borderRadius(RADIUS_CARD)
+        .border(this.isDark ? { width: 0 } : { width: 0.7, color: this.t().line })
         .onClick(() => {
           if (!this.neteaseAccount) {
             this.loginSheetOpen = true;
@@ -8186,28 +8303,29 @@ struct Index {
             SymbolGlyph($r('sys.symbol.flame_fill')).fontSize(24).fontColor(['#9EE8E5']);
           }
           Column({ space: 4 }) {
-            Text('网易云 & QQ 音乐榜单广场').fontSize(16).fontWeight(FontWeight.Bold).fontColor(TEXT);
-            Text('网易云 65 个官方榜 · QQ 音乐 30 官方榜 · 精选歌单').fontSize(12).fontColor(MUTED);
+            Text('网易云 & QQ 音乐榜单广场').fontSize(16).fontWeight(FontWeight.Bold).fontColor(this.t().text);
+            Text('网易云 65 个官方榜 · QQ 音乐 30 官方榜 · 精选歌单').fontSize(12).fontColor(this.t().muted);
           }.alignItems(HorizontalAlign.Start).layoutWeight(1);
-          SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(15).fontColor([MINT]);
+          SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(15).fontColor([this.t().accent]);
         }
-        .width('100%').padding(14).backgroundColor(SURFACE).borderRadius(RADIUS_CARD)
+        .width('100%').padding(14).backgroundColor(this.t().surface).borderRadius(RADIUS_CARD)
+        .border(this.isDark ? { width: 0 } : { width: 0.7, color: this.t().line })
         .onClick(() => this.openDiscover(0, 0));
 
-        // v1.4.0 Unified Playlists section (NO split between API / Web playlists — all NetEase, QQ Music & local playlists in one place!)
+        // Unified Playlists section
         Row({ space: 12 }) {
-          Text('我的歌单').fontSize(20).fontWeight(FontWeight.Bold).fontColor(TEXT);
+          Text('我的歌单').fontSize(20).fontWeight(FontWeight.Bold).fontColor(this.t().text);
           if (this.playlists.length > 0) {
-            Text('· ' + this.playlists.length).fontSize(15).fontColor(MUTED);
+            Text('· ' + this.playlists.length).fontSize(15).fontColor(this.t().muted);
           }
           Blank();
           if (this.playlists.some((item) => !item.isLocal)) {
             Text('刷新全部')
-              .fontSize(13).fontWeight(FontWeight.Medium).fontColor('#9EE8E5')
+              .fontSize(13).fontWeight(FontWeight.Medium).fontColor(this.t().qqAccent)
               .onClick(() => this.refreshAllPlaylists());
           }
           Text('+ 导入歌单')
-            .fontSize(13).fontWeight(FontWeight.Medium).fontColor(MINT)
+            .fontSize(13).fontWeight(FontWeight.Medium).fontColor(this.t().accent)
             .onClick(() => this.openImportSheet());
         }.width('100%').alignItems(VerticalAlign.Center);
 
@@ -8244,12 +8362,86 @@ struct Index {
     });
   }
 
-  // ==================== PAGE 3: 设置 (LX 音源为主 · 单 API 通道 · 网页端弹窗兜底) ====================
+  // ==================== PAGE 3: 设置 (外观主题 · LX 音源为主 · 单 API 通道 · 网页端弹窗兜底) ====================
+  @Builder
+  themeOptionPill(mode: ThemePreference, label: string, icon: Resource) {
+    Row({ space: 5 }) {
+      SymbolGlyph(icon)
+        .fontSize(14)
+        .fontColor([this.themeMode === mode ? this.t().onAccent : this.t().muted]);
+      Text(label)
+        .fontSize(13)
+        .fontWeight(this.themeMode === mode ? FontWeight.Bold : FontWeight.Medium)
+        .fontColor(this.themeMode === mode ? this.t().onAccent : this.t().textSecondary);
+    }
+    .layoutWeight(1)
+    .height(38)
+    .justifyContent(FlexAlign.Center)
+    .borderRadius(19)
+    .backgroundColor(this.themeMode === mode ? this.t().accent : 'transparent')
+    .onClick(() => this.applyThemeMode(mode));
+  }
+
   @Builder
   settingsPage() {
     Scroll(this.settingsScroller) {
       Column({ space: 14 }) {
         Blank().height(this.topSafeHeight() + 2);
+
+        // Card 0: Appearance Theme Switcher (跟随系统 / 浅色 / 深色)
+        Column({ space: 12 }) {
+          Row({ space: 10 }) {
+            Row() {
+              SymbolGlyph(this.isDark ? $r('sys.symbol.moon') : $r('sys.symbol.sun_max'))
+                .fontSize(18)
+                .fontColor([this.t().accent]);
+            }
+            .width(36)
+            .height(36)
+            .borderRadius(12)
+            .justifyContent(FlexAlign.Center)
+            .backgroundColor(this.t().accentSoftBg);
+
+            Column({ space: 2 }) {
+              Text('外观主题')
+                .fontSize(16)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(this.t().text);
+              Text(this.themeMode === 'system'
+                ? ('当前跟随系统 · ' + (this.isDark ? '深色模式' : '浅色模式'))
+                : ('已固定为' + (this.isDark ? '深色模式' : '浅色模式')))
+                .fontSize(12)
+                .fontColor(this.t().muted);
+            }
+            .alignItems(HorizontalAlign.Start)
+            .layoutWeight(1);
+
+            Text(this.isDark ? '夜间' : '白天')
+              .fontSize(11)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(this.t().accent)
+              .padding({ left: 9, right: 9, top: 3, bottom: 3 })
+              .borderRadius(10)
+              .backgroundColor(this.t().accentSoftBg);
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Center);
+
+          Row({ space: 4 }) {
+            this.themeOptionPill('system', '跟随系统', $r('sys.symbol.gearshape'));
+            this.themeOptionPill('light', '浅色', $r('sys.symbol.sun_max'));
+            this.themeOptionPill('dark', '深色', $r('sys.symbol.moon'));
+          }
+          .width('100%')
+          .padding(4)
+          .borderRadius(23)
+          .backgroundColor(this.t().surfaceInset);
+        }
+        .width('100%')
+        .padding(16)
+        .backgroundColor(this.t().surface)
+        .borderRadius(RADIUS_CARD)
+        .border(this.isDark ? { width: 0 } : { width: 0.7, color: this.t().line });
 
         // Card 1: LX Music Primary Source Hub (Hero Card)
         Column({ space: 13 }) {
@@ -8268,7 +8460,7 @@ struct Index {
                 Text('LX Music 主音源')
                   .fontSize(17)
                   .fontWeight(FontWeight.Bold)
-                  .fontColor(TEXT);
+                  .fontColor(this.t().text);
                 Text(this.isLxPlaybackReady()
                   ? '运行中'
                   : (this.lxRuntimeStatus.state === 'loading'
@@ -8276,10 +8468,12 @@ struct Index {
                     : (this.lxRuntimeStatus.state === 'error' ? '异常' : '未启用')))
                   .fontSize(10)
                   .fontWeight(FontWeight.Bold)
-                  .fontColor(this.isLxPlaybackReady() ? DARK : (this.lxRuntimeStatus.state === 'error' ? '#FF9C9C' : MUTED))
+                  .fontColor(this.isLxPlaybackReady()
+                    ? this.t().onAccent
+                    : (this.lxRuntimeStatus.state === 'error' ? this.t().errorText : this.t().muted))
                   .padding({ left: 7, right: 7, top: 2, bottom: 2 })
                   .borderRadius(8)
-                  .backgroundColor(this.isLxPlaybackReady() ? MINT : '#23312B');
+                  .backgroundColor(this.isLxPlaybackReady() ? this.t().accent : this.t().surfaceAlt);
               }
               .alignItems(VerticalAlign.Center);
 
@@ -8287,7 +8481,7 @@ struct Index {
                 ? (this.activeLxRecord()!.name + ' v' + this.activeLxRecord()!.version + ' · ' + this.lxRuntimeStatus.message)
                 : ('已导入 ' + this.lxScripts.length + ' 个脚本 · 导入任意洛雪 .js 音源即为主播放源'))
                 .fontSize(12)
-                .fontColor(this.lxRuntimeStatus.state === 'error' ? '#FF9C9C' : MUTED)
+                .fontColor(this.lxRuntimeStatus.state === 'error' ? this.t().errorText : this.t().muted)
                 .maxLines(2)
                 .textOverflow({ overflow: TextOverflow.Ellipsis });
             }
@@ -8303,10 +8497,10 @@ struct Index {
                 Text(sourceLabel(plat.key))
                   .fontSize(11)
                   .fontWeight(FontWeight.Medium)
-                  .fontColor(MINT)
+                  .fontColor(this.t().accent)
                   .padding({ left: 8, right: 8, top: 3, bottom: 3 })
                   .borderRadius(8)
-                  .backgroundColor('#1B3327')
+                  .backgroundColor(this.t().accentSoftBg)
                   .margin({ right: 6, bottom: 4 });
               }, (plat: LxSourcePlatformInfo) => 'setlx:' + plat.key);
             }
@@ -8318,29 +8512,29 @@ struct Index {
             Text('① LX 主音源')
               .fontSize(11)
               .fontWeight(FontWeight.Bold)
-              .fontColor(this.isLxPlaybackReady() ? MINT : TEXT)
+              .fontColor(this.isLxPlaybackReady() ? this.t().accent : this.t().text)
               .padding({ left: 8, right: 8, top: 4, bottom: 4 })
               .borderRadius(8)
-              .backgroundColor(this.isLxPlaybackReady() ? '#203B2D' : '#1A2420');
-            Text('›').fontSize(12).fontColor(MUTED);
+              .backgroundColor(this.isLxPlaybackReady() ? this.t().accentSoftBg : this.t().surfaceAlt);
+            Text('›').fontSize(12).fontColor(this.t().muted);
             Text('② 备用 API')
               .fontSize(11)
-              .fontColor('#C6D3CC')
+              .fontColor(this.t().textSecondary)
               .padding({ left: 8, right: 8, top: 4, bottom: 4 })
               .borderRadius(8)
-              .backgroundColor('#1A2420');
-            Text('›').fontSize(12).fontColor(MUTED);
+              .backgroundColor(this.t().surfaceAlt);
+            Text('›').fontSize(12).fontColor(this.t().muted);
             Text('③ 网页弹窗兜底')
               .fontSize(11)
-              .fontColor('#9EE8E5')
+              .fontColor(this.t().qqAccent)
               .padding({ left: 8, right: 8, top: 4, bottom: 4 })
               .borderRadius(8)
-              .backgroundColor('#1A2420');
+              .backgroundColor(this.t().surfaceAlt);
           }
           .width('100%')
           .padding({ left: 10, right: 10, top: 8, bottom: 8 })
           .borderRadius(12)
-          .backgroundColor('#121B17')
+          .backgroundColor(this.t().surfaceInset)
           .alignItems(VerticalAlign.Center);
 
           Row({ space: 8 }) {
@@ -8352,8 +8546,8 @@ struct Index {
               .height(38)
               .fontSize(13)
               .fontWeight(FontWeight.Bold)
-              .fontColor(DARK)
-              .backgroundColor(MINT)
+              .fontColor(this.t().onAccent)
+              .backgroundColor(this.t().accent)
               .onClick(() => {
                 this.lxManagerOpen = true;
               });
@@ -8364,8 +8558,8 @@ struct Index {
                 .padding({ left: 16, right: 16 })
                 .fontSize(13)
                 .fontWeight(FontWeight.Medium)
-                .fontColor(TEXT)
-                .backgroundColor('#25342D')
+                .fontColor(this.t().text)
+                .backgroundColor(this.t().surfaceAlt)
                 .enabled(!this.lxTesting && this.isLxPlaybackReady())
                 .onClick(() => this.runLxActiveProbe());
             }
@@ -8375,25 +8569,25 @@ struct Index {
           if (this.lxProbeResult.detail) {
             Text((this.lxProbeResult.ok ? '✓ ' : '✗ ') + this.lxProbeResult.detail)
               .fontSize(12)
-              .fontColor(this.lxProbeResult.ok ? MINT : '#FF9C9C')
+              .fontColor(this.lxProbeResult.ok ? this.t().accent : this.t().errorText)
               .width('100%');
           }
         }
         .width('100%')
         .padding(16)
-        .backgroundColor(SURFACE)
+        .backgroundColor(this.t().surface)
         .borderRadius(RADIUS_CARD)
-        .border({ width: 1, color: this.isLxPlaybackReady() ? '#48A9EFAD' : '#22FFFFFF' });
+        .border({ width: 1, color: this.isLxPlaybackReady() ? this.t().accent : this.t().line });
 
         // Card 2: Unified Preferred Quality & Web Fallback Power Control
         Column({ space: 12 }) {
           Row() {
-            Text('全局首选音质').fontSize(16).fontWeight(FontWeight.Bold).fontColor(TEXT);
+            Text('全局首选音质').fontSize(16).fontWeight(FontWeight.Bold).fontColor(this.t().text);
             Blank();
             Text(qualityLabel(this.quality))
               .fontSize(12)
               .fontWeight(FontWeight.Medium)
-              .fontColor(MINT);
+              .fontColor(this.t().accent);
           }.width('100%').alignItems(VerticalAlign.Center);
 
           Flex({ wrap: FlexWrap.Wrap }) {
@@ -8409,26 +8603,26 @@ struct Index {
           }.width('100%');
 
           Text('统一作用于 LX 主音源、备用 API 与网页端兜底（16bit = FLAC，24bit = Hi-Res，不支持时自动向下兼容）。')
-            .fontSize(12).fontColor(MUTED).lineHeight(18).width('100%');
+            .fontSize(12).fontColor(this.t().muted).lineHeight(18).width('100%');
 
-          Divider().color(LINE);
+          Divider().color(this.t().line);
 
           Row({ space: 8 }) {
-            SymbolGlyph($r('sys.symbol.website')).fontSize(15).fontColor(['#9EE8E5']);
-            Text('GD 音乐台网页端兜底').fontSize(15).fontWeight(FontWeight.Bold).fontColor(TEXT).layoutWeight(1);
+            SymbolGlyph($r('sys.symbol.website')).fontSize(15).fontColor([this.t().qqAccent]);
+            Text('GD 音乐台网页端兜底').fontSize(15).fontWeight(FontWeight.Bold).fontColor(this.t().text).layoutWeight(1);
             Text(!this.webPlayerMounted
               ? '未启动 · 0 内存'
               : (this.webEngineSleeping ? '休眠中' : '运行中'))
               .fontSize(11)
               .fontWeight(FontWeight.Medium)
-              .fontColor(!this.webPlayerMounted ? MINT : (this.webEngineSleeping ? '#9EE8E5' : '#FFD2A9'))
+              .fontColor(!this.webPlayerMounted ? this.t().accent : (this.webEngineSleeping ? this.t().qqAccent : this.t().warnText))
               .padding({ left: 8, right: 8, top: 3, bottom: 3 })
               .borderRadius(9)
-              .backgroundColor('#182420');
+              .backgroundColor(this.t().surfaceInset);
           }.width('100%').alignItems(VerticalAlign.Center);
 
           Text('仅在 LX 音源与备用 API 均失败时弹出确认框，经你同意后才加载网页端。')
-            .fontSize(12).fontColor(MUTED).lineHeight(17).width('100%');
+            .fontSize(12).fontColor(this.t().muted).lineHeight(17).width('100%');
 
           Row({ space: 8 }) {
             ActionPill({
@@ -8452,25 +8646,26 @@ struct Index {
             Blank();
             Text('打开网页 ›')
               .fontSize(12)
-              .fontColor(MUTED)
+              .fontColor(this.t().muted)
               .onClick(() => this.openInAppGdWeb());
           }.width('100%').alignItems(VerticalAlign.Center);
         }
-        .width('100%').padding(16).backgroundColor(SURFACE).borderRadius(RADIUS_CARD);
+        .width('100%').padding(16).backgroundColor(this.t().surface).borderRadius(RADIUS_CARD)
+        .border(this.isDark ? { width: 0 } : { width: 0.7, color: this.t().line });
 
-        // Card 3: Single Backup API Channel (1 unified API slot only)
+        // Card 3: Single Backup API Channel
         Column({ space: 11 }) {
           Row() {
-            Text('备用 API 通道').fontSize(16).fontWeight(FontWeight.Bold).fontColor(TEXT);
+            Text('备用 API 通道').fontSize(16).fontWeight(FontWeight.Bold).fontColor(this.t().text);
             Blank();
             Text('近 5 分钟 ' + this.api.recentRequestCount() + ' / 50')
               .fontSize(11)
-              .fontColor(MUTED);
+              .fontColor(this.t().muted);
           }.width('100%').alignItems(VerticalAlign.Center);
 
           TextInput({ text: this.endpointDraft, placeholder: DEFAULT_ENDPOINT })
             .width('100%').height(44).type(InputType.URL).fontSize(13)
-            .backgroundColor('#121B17').borderRadius(12).fontColor(TEXT).placeholderColor(MUTED).caretColor(MINT)
+            .backgroundColor(this.t().inputBg).borderRadius(12).fontColor(this.t().text).placeholderColor(this.t().muted).caretColor(this.t().accent)
             .cancelButton({ style: CancelButtonStyle.INPUT })
             .enterKeyType(EnterKeyType.Done).onChange((value) => {
               this.endpointDraft = value;
@@ -8479,7 +8674,7 @@ struct Index {
             .onSubmit(() => this.saveEndpoint(this.endpointDraft));
 
           Text(this.endpointError || '仅保留 1 个 GD 兼容备用音频接口；搜索、歌单、封面与歌词全部直连官方接口，仅获取音频流时按需调用。')
-            .fontSize(12).fontColor(this.endpointError ? '#FFD2A9' : MUTED).lineHeight(18).width('100%');
+            .fontSize(12).fontColor(this.endpointError ? this.t().warnText : this.t().muted).lineHeight(18).width('100%');
 
           Row({ space: 8 }) {
             ActionPill({ label: '保存地址', selected: true, onTap: () => this.saveEndpoint(this.endpointDraft) });
@@ -8495,8 +8690,8 @@ struct Index {
             Column({ space: 8 }) {
               if (this.apiTesting) {
                 Row({ space: 8 }) {
-                  LoadingProgress().width(18).height(18).color(MINT);
-                  Text('正在测试备用音频 API、网易云与 QQ 音乐官方直连…').fontSize(12).fontColor(MUTED);
+                  LoadingProgress().width(18).height(18).color(this.t().accent);
+                  Text('正在测试备用音频 API、网易云与 QQ 音乐官方直连…').fontSize(12).fontColor(this.t().muted);
                 }.width('100%').padding({ top: 2, bottom: 2 });
               } else {
                 ForEach(this.apiProbeResults, (res: ApiProbeResult) => {
@@ -8505,15 +8700,15 @@ struct Index {
                       .width(8)
                       .height(8)
                       .borderRadius(4)
-                      .backgroundColor(res.state === 'ok' ? MINT : (res.state === 'warn' ? '#FFD2A9' : '#FF7B89'));
+                      .backgroundColor(res.state === 'ok' ? this.t().accent : (res.state === 'warn' ? this.t().warnText : this.t().errorText));
                     Text(res.name)
                       .fontSize(13)
                       .fontWeight(FontWeight.Medium)
-                      .fontColor(TEXT)
+                      .fontColor(this.t().text)
                       .layoutWeight(1);
                     Text(res.detail)
                       .fontSize(12)
-                      .fontColor(res.state === 'ok' ? MINT : (res.state === 'warn' ? '#FFD2A9' : '#FF7B89'));
+                      .fontColor(res.state === 'ok' ? this.t().accent : (res.state === 'warn' ? this.t().warnText : this.t().errorText));
                   }.width('100%');
                 }, (res: ApiProbeResult) => 'probe:' + res.name + ':' + res.latencyMs + ':' + res.state);
               }
@@ -8521,10 +8716,11 @@ struct Index {
             .width('100%')
             .padding(12)
             .borderRadius(14)
-            .backgroundColor('#121B17');
+            .backgroundColor(this.t().surfaceInset);
           }
         }
-        .width('100%').padding(16).backgroundColor(SURFACE).borderRadius(RADIUS_CARD);
+        .width('100%').padding(16).backgroundColor(this.t().surface).borderRadius(RADIUS_CARD)
+        .border(this.isDark ? { width: 0 } : { width: 0.7, color: this.t().line });
 
         // Card 4: NetEase Account & Cloud Liked Playlist Sync
         Column({ space: 12 }) {
@@ -8538,33 +8734,33 @@ struct Index {
                   .objectFit(ImageFit.Cover);
               } else {
                 Row() {
-                  SymbolGlyph($r('sys.symbol.heart_fill')).fontSize(18).fontColor(['#FF647A']);
+                  SymbolGlyph($r('sys.symbol.heart_fill')).fontSize(18).fontColor(['#FF526B']);
                 }
                 .width(42)
                 .height(42)
                 .borderRadius(21)
                 .justifyContent(FlexAlign.Center)
-                .backgroundColor('#253A30');
+                .backgroundColor(this.t().surfaceAlt);
               }
               Column({ space: 3 }) {
                 Row({ space: 6 }) {
                   Text(this.neteaseAccount.nickname)
                     .fontSize(16)
                     .fontWeight(FontWeight.Bold)
-                    .fontColor(TEXT)
+                    .fontColor(this.t().text)
                     .maxLines(1)
                     .textOverflow({ overflow: TextOverflow.Ellipsis });
                   Text('已绑定')
                     .fontSize(10)
                     .fontWeight(FontWeight.Bold)
-                    .fontColor(DARK)
+                    .fontColor(this.t().onAccent)
                     .padding({ left: 6, right: 6, top: 2, bottom: 2 })
                     .borderRadius(6)
-                    .backgroundColor(MINT);
+                    .backgroundColor(this.t().accent);
                 }.alignItems(VerticalAlign.Center);
                 Text('网易云红心同步：' + (this.cloudLikeTotalCount || this.saved.length) + ' 首 · 已接入 ' + this.playlists.length + ' 个歌单')
                   .fontSize(12)
-                  .fontColor(MUTED)
+                  .fontColor(this.t().muted)
                   .maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis });
               }.alignItems(HorizontalAlign.Start).layoutWeight(1);
@@ -8582,10 +8778,10 @@ struct Index {
           } else {
             Row({ space: 10 }) {
               Column({ space: 3 }) {
-                Text('网易云账号与红心同步').fontSize(16).fontWeight(FontWeight.Bold).fontColor(TEXT);
+                Text('网易云账号与红心同步').fontSize(16).fontWeight(FontWeight.Bold).fontColor(this.t().text);
                 Text('登录后红心实时同步至网易云「我喜欢的音乐」，支持一键导入账号歌单')
                   .fontSize(12)
-                  .fontColor(MUTED)
+                  .fontColor(this.t().muted)
                   .lineHeight(18);
               }.alignItems(HorizontalAlign.Start).layoutWeight(1);
             }.width('100%');
@@ -8601,19 +8797,21 @@ struct Index {
             }.width('100%');
           }
         }
-        .width('100%').padding(16).backgroundColor(SURFACE).borderRadius(RADIUS_CARD);
+        .width('100%').padding(16).backgroundColor(this.t().surface).borderRadius(RADIUS_CARD)
+        .border(this.isDark ? { width: 0 } : { width: 0.7, color: this.t().line });
 
         // Card 5: Compact About Footer
         Column({ space: 5 }) {
           Row() {
-            Text('声屿Music').fontSize(15).fontWeight(FontWeight.Bold).fontColor(TEXT);
+            Text('声屿Music').fontSize(15).fontWeight(FontWeight.Bold).fontColor(this.t().text);
             Blank();
-            Text('v1.4.0').fontSize(12).fontColor(MINT);
+            Text('v1.4.0').fontSize(12).fontColor(this.t().accent);
           }.width('100%');
           Text('基于 HarmonyOS 沉浸光感设计打造。搜索、歌单、榜单、歌词与封面全面直连网易云与 QQ 音乐官方接口；仅在播放与下载音频时按序调用 LX 主音源、单通道备用 API 与网页端确认兜底，仅供个人学习交流。')
-            .fontSize(12).fontColor(MUTED).lineHeight(18).width('100%');
+            .fontSize(12).fontColor(this.t().muted).lineHeight(18).width('100%');
         }
-        .width('100%').padding(14).backgroundColor(SURFACE).borderRadius(RADIUS_CARD)
+        .width('100%').padding(14).backgroundColor(this.t().surface).borderRadius(RADIUS_CARD)
+        .border(this.isDark ? { width: 0 } : { width: 0.7, color: this.t().line })
         .margin({ bottom: this.dockReserveBottom() });
       }
       .width('100%').padding({ left: 20, right: 20 }).alignItems(HorizontalAlign.Start);
@@ -8634,28 +8832,28 @@ struct Index {
       Column()
         .width('100%')
         .height('100%')
-        .backgroundColor('#80050907')
+        .backgroundColor(this.t().scrim)
         .onClick(() => this.dismissWebFallbackPrompt());
 
       Column({ space: 14 }) {
         Row({ space: 10 }) {
           Row() {
-            SymbolGlyph($r('sys.symbol.website')).fontSize(19).fontColor(['#9EE8E5']);
+            SymbolGlyph($r('sys.symbol.website')).fontSize(19).fontColor([this.t().qqAccent]);
           }
           .width(38)
           .height(38)
           .borderRadius(13)
           .justifyContent(FlexAlign.Center)
-          .backgroundColor('#1D3434');
+          .backgroundColor(this.t().surfaceAlt);
 
           Column({ space: 2 }) {
             Text('使用网页端兜底加载？')
               .fontSize(17)
               .fontWeight(FontWeight.Bold)
-              .fontColor(TEXT);
+              .fontColor(this.t().text);
             Text('LX 音源与备用 API 均未能直接播放')
               .fontSize(11)
-              .fontColor(MUTED);
+              .fontColor(this.t().muted);
           }
           .alignItems(HorizontalAlign.Start)
           .layoutWeight(1);
@@ -8674,12 +8872,12 @@ struct Index {
               Text(this.webFallbackSong.title)
                 .fontSize(14)
                 .fontWeight(FontWeight.Bold)
-                .fontColor(TEXT)
+                .fontColor(this.t().text)
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis });
               Text(this.webFallbackSong.artist + (this.webFallbackSong.album ? ' · ' + this.webFallbackSong.album : ''))
                 .fontSize(12)
-                .fontColor(MUTED)
+                .fontColor(this.t().muted)
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis });
             }
@@ -8689,14 +8887,14 @@ struct Index {
           .width('100%')
           .padding(10)
           .borderRadius(12)
-          .backgroundColor('#121B17')
+          .backgroundColor(this.t().surfaceInset)
           .alignItems(VerticalAlign.Center);
         }
 
         Text(this.webFallbackReason + '\n是否启用 GD 音乐台网页端尝试加载这首音乐？（退出播放后闲置会自动释放内存）')
           .fontSize(12)
           .lineHeight(18)
-          .fontColor('#C3D0C8')
+          .fontColor(this.t().textSecondary)
           .width('100%');
 
         Row({ space: 10 }) {
@@ -8705,8 +8903,8 @@ struct Index {
             .height(40)
             .fontSize(14)
             .fontWeight(FontWeight.Medium)
-            .fontColor(TEXT)
-            .backgroundColor('#25332C')
+            .fontColor(this.t().text)
+            .backgroundColor(this.t().surfaceAlt)
             .onClick(() => this.dismissWebFallbackPrompt());
 
           Button('使用网页端加载', { type: ButtonType.Capsule, stateEffect: false })
@@ -8714,8 +8912,8 @@ struct Index {
             .height(40)
             .fontSize(14)
             .fontWeight(FontWeight.Bold)
-            .fontColor(DARK)
-            .backgroundColor(MINT)
+            .fontColor(this.t().onAccent)
+            .backgroundColor(this.t().accent)
             .onClick(() => this.confirmWebFallbackPlayback());
         }
         .width('100%');
@@ -8724,7 +8922,7 @@ struct Index {
           Text(this.activeLxSourceId ? '切换 / 测速 LX 音源 ›' : '还没有 LX 音源？去导入 .js ›')
             .fontSize(12)
             .fontWeight(FontWeight.Medium)
-            .fontColor(MINT)
+            .fontColor(this.t().accent)
             .onClick(() => {
               this.dismissWebFallbackPrompt();
               this.lxManagerOpen = true;
@@ -8737,9 +8935,9 @@ struct Index {
       .constraintSize({ maxWidth: 360 })
       .padding(18)
       .borderRadius(RADIUS_CARD)
-      .backgroundColor('#F418221D')
-      .border({ width: 1, color: '#2BFFFFFF' })
-      .shadow({ radius: 26, color: '#88000000', offsetY: 10 })
+      .backgroundColor(this.t().sheetBg)
+      .border({ width: 1, color: this.t().borderSubtle })
+      .shadow({ radius: 26, color: this.t().shadowColor, offsetY: 10 })
       .transition(
         TransitionEffect.asymmetric(
           TransitionEffect.scale({ x: 0.92, y: 0.92 }).combine(TransitionEffect.OPACITY)
@@ -8764,11 +8962,11 @@ struct Index {
   emptyMessage(icon: Resource, title: string, detail: string) {
     Column({ space: 9 }) {
       Row() {
-        SymbolGlyph(icon).fontSize(26).fontColor([MINT]);
-      }.width(56).height(56).justifyContent(FlexAlign.Center).backgroundColor('#1E3428').borderRadius(19);
-      Text(title).fontSize(18).fontWeight(FontWeight.Bold).fontColor(TEXT);
+        SymbolGlyph(icon).fontSize(26).fontColor([this.t().accent]);
+      }.width(56).height(56).justifyContent(FlexAlign.Center).backgroundColor(this.t().accentSoftBg).borderRadius(19);
+      Text(title).fontSize(18).fontWeight(FontWeight.Bold).fontColor(this.t().text);
       if (detail) {
-        Text(detail).fontSize(13).fontColor(MUTED).textAlign(TextAlign.Center).lineHeight(20);
+        Text(detail).fontSize(13).fontColor(this.t().muted).textAlign(TextAlign.Center).lineHeight(20);
       }
     }.width('100%').padding({ left: 10, right: 10 });
   }
@@ -8782,14 +8980,16 @@ struct Index {
 
   // ==================== OFFICIAL HARMONYOS HdsTabs (原生 Q 弹悬浮底栏) ====================
   private hdsTabStyle(normalSym: Resource, selectedSym: Resource, label: string): BottomTabBarStyle {
+    const unselected = this.isDark ? '#9DA6A1' : '#5E6E65';
+    const selected = this.t().accent;
     const sym: TabBarSymbol = {
-      normal: new SymbolGlyphModifier(normalSym).fontColor(['#9DA6A1']),
-      selected: new SymbolGlyphModifier(selectedSym).fontColor([MINT])
+      normal: new SymbolGlyphModifier(normalSym).fontColor([unselected]),
+      selected: new SymbolGlyphModifier(selectedSym).fontColor([selected])
     };
     return BottomTabBarStyle.of(sym, label)
       .labelStyle({
-        selectedColor: MINT,
-        unselectedColor: '#9DA6A1',
+        selectedColor: selected,
+        unselectedColor: unselected,
         font: { size: 10, weight: FontWeight.Medium }
       });
   }
@@ -8863,6 +9063,7 @@ struct Index {
         if (index === Tab.Search) {
           this.searchScrollProgress = Math.min(1, Math.max(0, this.tabScrollOffsets[Tab.Search]) / 64);
         }
+        this.syncStatusBarForCurrentScreen();
       })
       .onTabBarClick((index: number) => {
         if (this.tab === index) {
@@ -8978,11 +9179,10 @@ struct Index {
         .onClick(() => this.closePlaylistMorph());
 
       // 2. Full-Screen Detail Surface (Background + Top Bar + Action Bar + Track List)
-      // Fixed full-screen size with GPU-only scale + translate + renderGroup(playlistAnimating) -> ZERO CPU re-layout!
       Stack({ alignContent: Alignment.Top }) {
-        // TOP-aligned ambient Gaussian cover blur seamlessly dissolved into BG (full-screen gradient -> zero band!)
+        // TOP-aligned ambient Gaussian cover blur seamlessly dissolved into BG
         Stack({ alignContent: Alignment.Top }) {
-          Column().width('100%').height('100%').backgroundColor(BG);
+          Column().width('100%').height('100%').backgroundColor(this.t().bg);
           if (this.activePlaylist && this.activePlaylist.coverUrl) {
             Column() {
               Image(resizeNeteaseCover(this.activePlaylist.coverUrl, 400))
@@ -8991,7 +9191,7 @@ struct Index {
                 .objectFit(ImageFit.Cover)
                 .scale({ x: 1.24, y: 1.24 })
                 .blur(56)
-                .opacity(0.60)
+                .opacity(this.isDark ? 0.60 : 0.34)
                 .accessibilityLevel('no');
             }
             .width('100%')
@@ -9001,10 +9201,15 @@ struct Index {
           Column()
             .width('100%')
             .height('100%')
-            .linearGradient({
-              angle: 180,
-              colors: [['#380E1411', 0], ['#7A0E1411', 0.20], ['#D80E1411', 0.38], [BG, 0.50], [BG, 1]]
-            });
+            .linearGradient(this.isDark
+              ? {
+                angle: 180,
+                colors: [['#380E1411', 0], ['#7A0E1411', 0.20], ['#D80E1411', 0.38], [this.t().bg, 0.50], [this.t().bg, 1]]
+              }
+              : {
+                angle: 180,
+                colors: [['#66F4F7F5', 0], ['#A8F4F7F5', 0.20], ['#E6F4F7F5', 0.38], [this.t().bg, 0.50], [this.t().bg, 1]]
+              });
         }
         .width('100%')
         .height('100%')
@@ -9015,8 +9220,6 @@ struct Index {
           List({ scroller: this.detailScroller }) {
             ListItem() {
               Column({ space: 16 }) {
-                // Hero Cover + Title Row (EXACTLY aligned to (20, topSafeHeight+12) & (160, topSafeHeight+12)!)
-                // Hidden during flight while the Shared Floating Cover & Title fly smoothly in and out!
                 Row({ space: 16 }) {
                   Stack({ alignContent: Alignment.BottomEnd }) {
                     TrackCover({
@@ -9039,37 +9242,37 @@ struct Index {
                   .width(124)
                   .height(124)
                   .borderRadius(RADIUS_COVER)
-                  .shadow({ radius: 22, color: '#58000000', offsetY: 8 });
+                  .shadow({ radius: 22, color: this.t().shadowColor, offsetY: 8 });
 
                   Column({ space: 7 }) {
                     Text(this.activePlaylist!.name)
                       .fontSize(20)
                       .fontWeight(FontWeight.Bold)
-                      .fontColor(TEXT)
+                      .fontColor(this.t().text)
                       .maxLines(2)
                       .textOverflow({ overflow: TextOverflow.Ellipsis });
                     Row({ space: 6 }) {
-                      Text(this.morphingIsWebSheet ? '网页端' : (this.activePlaylist!.isLocal ? '自建歌单' : '网易云'))
+                      Text(this.morphingIsWebSheet ? '网页端' : (this.activePlaylist!.isLocal ? '自建歌单' : (this.activePlaylist!.id.startsWith('qq:') ? 'QQ音乐' : '网易云')))
                         .fontSize(10)
                         .fontWeight(FontWeight.Bold)
-                        .fontColor(DARK)
+                        .fontColor(this.t().onAccent)
                         .padding({ left: 6, right: 6, top: 2, bottom: 2 })
                         .borderRadius(6)
-                        .backgroundColor(MINT);
+                        .backgroundColor(this.t().accent);
                       Text(this.activePlaylist!.creator)
                         .fontSize(12)
-                        .fontColor('#D4E2D9')
+                        .fontColor(this.t().textSecondary)
                         .maxLines(1)
                         .textOverflow({ overflow: TextOverflow.Ellipsis })
                         .layoutWeight(1);
                     }.width('100%');
                     Text(this.playlistLoading
-                      ? (this.morphingIsWebSheet ? '网页端歌单加载中…' : '网易云歌单加载中…')
+                      ? (this.morphingIsWebSheet ? '网页端歌单加载中…' : '歌单加载中…')
                       : (this.activePlaylist!.songs.length + ' 首可播' +
                         (this.activePlaylist!.trackCount > this.activePlaylist!.songs.length
                           ? ' / 共 ' + this.activePlaylist!.trackCount + ' 首' : '')))
                       .fontSize(12)
-                      .fontColor(MUTED);
+                      .fontColor(this.t().muted);
                   }.alignItems(HorizontalAlign.Start).layoutWeight(1);
                 }
                 .width('100%')
@@ -9079,7 +9282,7 @@ struct Index {
                 if (this.activePlaylist!.description) {
                   Text(this.activePlaylist!.description)
                     .fontSize(12)
-                    .fontColor('#BAC8BF')
+                    .fontColor(this.t().textSecondary)
                     .lineHeight(18)
                     .maxLines(3)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -9090,13 +9293,13 @@ struct Index {
                 // Editorial Action Bar
                 Row({ space: 10 }) {
                   Row({ space: 6 }) {
-                    SymbolGlyph($r('sys.symbol.play_fill')).fontSize(14).fontColor([DARK]);
-                    Text('播放全部').fontSize(13).fontWeight(FontWeight.Bold).fontColor(DARK);
+                    SymbolGlyph($r('sys.symbol.play_fill')).fontSize(14).fontColor([this.t().onAccent]);
+                    Text('播放全部').fontSize(13).fontWeight(FontWeight.Bold).fontColor(this.t().onAccent);
                   }
                   .height(38)
                   .padding({ left: 17, right: 19 })
                   .borderRadius(19)
-                  .backgroundColor(MINT)
+                  .backgroundColor(this.t().accent)
                   .opacity((this.morphingIsWebSheet
                     ? (this.activeWebSheet && this.activeWebSheet.tracks.length > 0)
                     : this.activePlaylist!.songs.length > 0) ? 1 : 0.45)
@@ -9113,27 +9316,27 @@ struct Index {
                   if (this.morphingIsWebSheet) {
                     Row({ space: 5 }) {
                       if (this.activeWebSheet && this.activeWebSheet.loading) {
-                        LoadingProgress().width(15).height(15).color(MINT);
+                        LoadingProgress().width(15).height(15).color(this.t().accent);
                       } else {
-                        SymbolGlyph($r('sys.symbol.arrow_clockwise')).fontSize(14).fontColor([TEXT]);
+                        SymbolGlyph($r('sys.symbol.arrow_clockwise')).fontSize(14).fontColor([this.t().text]);
                       }
                       Text(this.activeWebSheet && this.activeWebSheet.loading ? '更新中…' : '更新歌单')
-                        .fontSize(13).fontColor(TEXT);
+                        .fontSize(13).fontColor(this.t().text);
                     }
                     .height(38)
                     .padding({ left: 14, right: 15 })
                     .borderRadius(19)
-                    .backgroundColor(SURFACE_ALT)
+                    .backgroundColor(this.t().surfaceAlt)
                     .onClick(() => this.reloadActiveWebSheet());
                   } else if (!this.isPlaylistSaved(this.activePlaylist!.id)) {
                     Row({ space: 5 }) {
-                      SymbolGlyph($r('sys.symbol.plus')).fontSize(14).fontColor([TEXT]);
-                      Text('收入乐库').fontSize(13).fontWeight(FontWeight.Medium).fontColor(TEXT);
+                      SymbolGlyph($r('sys.symbol.plus')).fontSize(14).fontColor([this.t().text]);
+                      Text('收入乐库').fontSize(13).fontWeight(FontWeight.Medium).fontColor(this.t().text);
                     }
                     .height(38)
                     .padding({ left: 14, right: 16 })
                     .borderRadius(19)
-                    .backgroundColor('#2BFFFFFF')
+                    .backgroundColor(this.t().surfaceAlt)
                     .onClick(() => {
                       if (this.activePlaylist && this.activePlaylist.songs.length > 0) {
                         this.upsertPlaylist(this.activePlaylist, true);
@@ -9144,16 +9347,16 @@ struct Index {
                   } else if (!this.activePlaylist!.isLocal) {
                     Row({ space: 5 }) {
                       if (this.loadingPlaylistId === this.activePlaylist!.id) {
-                        LoadingProgress().width(15).height(15).color(MINT);
+                        LoadingProgress().width(15).height(15).color(this.t().accent);
                       } else {
-                        SymbolGlyph($r('sys.symbol.arrow_clockwise')).fontSize(14).fontColor([TEXT]);
+                        SymbolGlyph($r('sys.symbol.arrow_clockwise')).fontSize(14).fontColor([this.t().text]);
                       }
-                      Text('同步').fontSize(13).fontColor(TEXT);
+                      Text('同步').fontSize(13).fontColor(this.t().text);
                     }
                     .height(38)
                     .padding({ left: 14, right: 15 })
                     .borderRadius(19)
-                    .backgroundColor(SURFACE_ALT)
+                    .backgroundColor(this.t().surfaceAlt)
                     .onClick(() => {
                       if (this.activePlaylist) {
                         this.importById(this.activePlaylist.id, false);
@@ -9167,8 +9370,8 @@ struct Index {
                     CircleIconButton({
                       symbol: $r('sys.symbol.trash'),
                       label: '移除歌单',
-                      iconColor: '#F2B8A2',
-                      bgColor: '#2E3A2622',
+                      iconColor: this.isDark ? '#F2B8A2' : '#C93746',
+                      bgColor: this.isDark ? '#2E3A2622' : '#FCEAE8',
                       btnSize: 38,
                       glyphSize: 17,
                       onTap: () => {
@@ -9183,7 +9386,7 @@ struct Index {
                 .padding({ bottom: 4 })
                 .opacity(this.clamp01((this.playlistMorphProgress - 0.30) / 0.55));
 
-                Divider().color('#18FFFFFF');
+                Divider().color(this.t().divider);
               }
               .width('100%')
               .padding({ top: this.topSafeHeight() + 12 });
@@ -9193,15 +9396,15 @@ struct Index {
               if (!this.activeWebSheet || (this.activeWebSheet.loading && this.activeWebSheet.tracks.length === 0)) {
                 ListItem() {
                   Column({ space: 12 }) {
-                    LoadingProgress().width(34).height(34).color(MINT);
-                    Text('正在加载网页端歌单曲目…').fontSize(13).fontColor(MUTED);
+                    LoadingProgress().width(34).height(34).color(this.t().accent);
+                    Text('正在加载网页端歌单曲目…').fontSize(13).fontColor(this.t().muted);
                   }.width('100%').padding({ top: 64, bottom: 64 }).justifyContent(FlexAlign.Center);
                 }
               } else if (this.activeWebSheet.tracks.length === 0) {
                 ListItem() {
                   Column({ space: 12 }) {
                     Text(this.activeWebSheet.error || '该网页端歌单暂无可播曲目')
-                      .fontSize(13).fontColor(MUTED);
+                      .fontSize(13).fontColor(this.t().muted);
                     ActionPill({
                       label: '重新加载',
                       selected: true,
@@ -9234,8 +9437,8 @@ struct Index {
             } else if (this.playlistLoading && this.activePlaylist!.songs.length === 0) {
               ListItem() {
                 Column({ space: 12 }) {
-                  LoadingProgress().width(34).height(34).color(MINT);
-                  Text('网易云歌单加载中…').fontSize(13).fontColor(MUTED);
+                  LoadingProgress().width(34).height(34).color(this.t().accent);
+                  Text('歌单加载中…').fontSize(13).fontColor(this.t().muted);
                 }.width('100%').padding({ top: 64, bottom: 64 }).justifyContent(FlexAlign.Center);
               }
             } else {
@@ -9283,7 +9486,7 @@ struct Index {
             .width('100%').height(this.topSafeHeight() + 30)
             .linearGradient({
               angle: 180,
-              colors: [['#9A0E1411', 0], ['#520E1411', 0.42], ['#140E1411', 0.74], ['#000E1411', 1]]
+              colors: [[this.t().headerGrad0, 0], [this.t().headerGrad1, 0.42], [this.t().headerGrad2, 0.74], [this.t().headerGrad3, 1]]
             })
             .opacity(Math.max(0.55, this.detailHeaderBlur))
             .hitTestBehavior(HitTestMode.None);
@@ -9291,14 +9494,14 @@ struct Index {
             CircleIconButton({
               symbol: $r('sys.symbol.chevron_left'),
               label: '返回',
-              iconColor: TEXT,
-              bgColor: '#4D1A2821',
+              iconColor: this.t().text,
+              bgColor: this.t().headerBtnBg,
               btnSize: 40,
               glyphSize: 19,
               onTap: () => this.closePlaylistMorph()
             });
             Text(this.detailHeaderBlur > 0.45 && this.activePlaylist ? this.activePlaylist.name : '歌单详情')
-              .layoutWeight(1).fontSize(18).fontWeight(FontWeight.Bold).fontColor(TEXT)
+              .layoutWeight(1).fontSize(18).fontWeight(FontWeight.Bold).fontColor(this.t().text)
               .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis });
             Blank().width(40);
           }
@@ -9313,7 +9516,7 @@ struct Index {
       .height(this.shellHeight)
       .borderRadius(this.playlistSurfaceRadius())
       .clip(true)
-      .backgroundColor(BG)
+      .backgroundColor(this.t().bg)
       .opacity(this.clamp01(this.playlistMorphProgress / 0.40))
       .scale({
         x: this.playlistSurfaceScale(),
@@ -9411,25 +9614,25 @@ struct Index {
         .renderGroup(true)
         .hitTestBehavior(HitTestMode.None);
 
-        // 4. COHESIVE SHARED-ELEMENT TITLE & INTRO (flies cleanly with cover; constrained width + fades extra detail lines early)
+        // 4. COHESIVE SHARED-ELEMENT TITLE & INTRO
         Column({ space: 7 }) {
           Text(this.activePlaylist!.name)
             .fontSize(20)
             .fontWeight(FontWeight.Bold)
-            .fontColor(TEXT)
+            .fontColor(this.t().text)
             .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis });
           Row({ space: 6 }) {
-            Text(this.morphingIsWebSheet ? '网页端' : (this.activePlaylist!.isLocal ? '自建歌单' : '网易云'))
+            Text(this.morphingIsWebSheet ? '网页端' : (this.activePlaylist!.isLocal ? '自建歌单' : (this.activePlaylist!.id.startsWith('qq:') ? 'QQ音乐' : '网易云')))
               .fontSize(10)
               .fontWeight(FontWeight.Bold)
-              .fontColor(DARK)
+              .fontColor(this.t().onAccent)
               .padding({ left: 6, right: 6, top: 2, bottom: 2 })
               .borderRadius(6)
-              .backgroundColor(MINT);
+              .backgroundColor(this.t().accent);
             Text(this.activePlaylist!.creator)
               .fontSize(12)
-              .fontColor('#D4E2D9')
+              .fontColor(this.t().textSecondary)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .layoutWeight(1);
@@ -9437,12 +9640,12 @@ struct Index {
           .width('100%')
           .opacity(this.clamp01((this.playlistMorphProgress - 0.42) / 0.40));
           Text(this.playlistLoading
-            ? (this.morphingIsWebSheet ? '网页端歌单加载中…' : '网易云歌单加载中…')
+            ? (this.morphingIsWebSheet ? '网页端歌单加载中…' : '歌单加载中…')
             : (this.activePlaylist!.songs.length + ' 首可播' +
               (this.activePlaylist!.trackCount > this.activePlaylist!.songs.length
                 ? ' / 共 ' + this.activePlaylist!.trackCount + ' 首' : '')))
             .fontSize(12)
-            .fontColor(MUTED)
+            .fontColor(this.t().muted)
             .opacity(this.clamp01((this.playlistMorphProgress - 0.48) / 0.38));
         }
         .width(this.playlistHeroTitleWidth())
@@ -9477,7 +9680,7 @@ struct Index {
   favoritesOverlay() {
     Stack({ alignContent: Alignment.Top }) {
       Column().width('100%').height('100%')
-        .linearGradient({ angle: 165, colors: [['#1D3C2E', 0], [BG, 0.36], [BG, 1]] });
+        .linearGradient({ angle: 165, colors: [[this.t().bgGradTop, 0], [this.t().bg, 0.36], [this.t().bg, 1]] });
 
       if (!this.neteaseAccount) {
         Column({ space: 16 }) {
@@ -9498,8 +9701,8 @@ struct Index {
       } else if (this.cloudLikeSyncing && this.saved.length === 0) {
         Column({ space: 12 }) {
           Blank().height(this.topSafeHeight() + 90);
-          LoadingProgress().width(36).height(36).color(MINT);
-          Text('正在从网易云同步「我喜欢的音乐」…').fontSize(14).fontColor(MUTED);
+          LoadingProgress().width(36).height(36).color(this.t().accent);
+          Text('正在从网易云同步「我喜欢的音乐」…').fontSize(14).fontColor(this.t().muted);
         }.width('100%').height('100%').alignItems(HorizontalAlign.Center);
       } else if (this.saved.length === 0) {
         Column({ space: 14 }) {
@@ -9517,12 +9720,12 @@ struct Index {
                   Text(this.cloudLikePlaylistName)
                     .fontSize(22)
                     .fontWeight(FontWeight.Bold)
-                    .fontColor(TEXT)
+                    .fontColor(this.t().text)
                     .maxLines(1)
                     .textOverflow({ overflow: TextOverflow.Ellipsis });
                   Text('网易云云端同步 · 共 ' + (this.cloudLikeTotalCount || this.saved.length) + ' 首 · ' + this.neteaseAccount.nickname)
                     .fontSize(12)
-                    .fontColor(MUTED)
+                    .fontColor(this.t().muted)
                     .maxLines(1)
                     .textOverflow({ overflow: TextOverflow.Ellipsis });
                 }.alignItems(HorizontalAlign.Start).layoutWeight(1);
@@ -9568,7 +9771,7 @@ struct Index {
           .width('100%').height(this.topSafeHeight() + 34)
           .linearGradient({
             angle: 180,
-            colors: [['#9A0E1411', 0], ['#520E1411', 0.42], ['#140E1411', 0.74], ['#000E1411', 1]]
+            colors: [[this.t().headerGrad0, 0], [this.t().headerGrad1, 0.42], [this.t().headerGrad2, 0.74], [this.t().headerGrad3, 1]]
           })
           .opacity(Math.max(0.55, this.detailHeaderBlur))
           .hitTestBehavior(HitTestMode.None);
@@ -9576,8 +9779,8 @@ struct Index {
           CircleIconButton({
             symbol: $r('sys.symbol.chevron_left'),
             label: '返回',
-            iconColor: TEXT,
-            bgColor: '#4D1A2821',
+            iconColor: this.t().text,
+            bgColor: this.t().headerBtnBg,
             btnSize: 40,
             glyphSize: 19,
             onTap: () => this.closeOverlay()
@@ -9586,15 +9789,15 @@ struct Index {
             .layoutWeight(1)
             .fontSize(18)
             .fontWeight(FontWeight.Bold)
-            .fontColor(TEXT)
+            .fontColor(this.t().text)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis });
           if (this.neteaseAccount) {
             CircleIconButton({
               symbol: $r('sys.symbol.arrow_clockwise'),
               label: '同步网易云喜欢歌单',
-              iconColor: TEXT,
-              bgColor: '#4D1A2821',
+              iconColor: this.t().text,
+              bgColor: this.t().headerBtnBg,
               btnSize: 38,
               glyphSize: 17,
               onTap: () => this.syncNeteaseLikedPlaylist(false)
@@ -9605,7 +9808,7 @@ struct Index {
         }.width('100%').height(HEADER_BAR_HEIGHT).margin({ top: this.statusBarHeight }).padding({ left: 16, right: 16 });
       }.width('100%').height(this.topSafeHeight() + 34).hitTestBehavior(HitTestMode.Transparent);
     }
-    .width('100%').height('100%').backgroundColor(BG)
+    .width('100%').height('100%').backgroundColor(this.t().bg)
     .transition(
       TransitionEffect.asymmetric(
         TransitionEffect.OPACITY.combine(TransitionEffect.translate({ y: 36 }))
@@ -9620,13 +9823,13 @@ struct Index {
   dailyRecommendOverlay() {
     Stack({ alignContent: Alignment.Top }) {
       Column().width('100%').height('100%')
-        .linearGradient({ angle: 165, colors: [['#204433', 0], [BG, 0.36], [BG, 1]] });
+        .linearGradient({ angle: 165, colors: [[this.t().bgGradTop, 0], [this.t().bg, 0.36], [this.t().bg, 1]] });
 
       if (this.dailyLoading && this.dailySongs.length === 0) {
         Column({ space: 12 }) {
           Blank().height(this.topSafeHeight() + 90);
-          LoadingProgress().width(36).height(36).color(MINT);
-          Text('正在根据你的听歌品味生成今日推荐…').fontSize(14).fontColor(MUTED);
+          LoadingProgress().width(36).height(36).color(this.t().accent);
+          Text('正在根据你的听歌品味生成今日推荐…').fontSize(14).fontColor(this.t().muted);
         }.width('100%').height('100%').alignItems(HorizontalAlign.Center);
       } else if (this.dailyError && this.dailySongs.length === 0) {
         Column({ space: 14 }) {
@@ -9651,10 +9854,10 @@ struct Index {
                 .linearGradient({ angle: 145, colors: [['#B8F5BC', 0], ['#7ED98A', 1]] });
 
                 Column({ space: 5 }) {
-                  Text('每日歌曲推荐').fontSize(22).fontWeight(FontWeight.Bold).fontColor(TEXT);
+                  Text('每日歌曲推荐').fontSize(22).fontWeight(FontWeight.Bold).fontColor(this.t().text);
                   Text(this.dailySubtitle)
                     .fontSize(12)
-                    .fontColor(MUTED)
+                    .fontColor(this.t().muted)
                     .maxLines(2)
                     .textOverflow({ overflow: TextOverflow.Ellipsis });
                 }.alignItems(HorizontalAlign.Start).layoutWeight(1);
@@ -9713,7 +9916,7 @@ struct Index {
           .width('100%').height(this.topSafeHeight() + 34)
           .linearGradient({
             angle: 180,
-            colors: [['#9A0E1411', 0], ['#520E1411', 0.42], ['#140E1411', 0.74], ['#000E1411', 1]]
+            colors: [[this.t().headerGrad0, 0], [this.t().headerGrad1, 0.42], [this.t().headerGrad2, 0.74], [this.t().headerGrad3, 1]]
           })
           .opacity(Math.max(0.55, this.detailHeaderBlur))
           .hitTestBehavior(HitTestMode.None);
@@ -9721,18 +9924,18 @@ struct Index {
           CircleIconButton({
             symbol: $r('sys.symbol.chevron_left'),
             label: '返回',
-            iconColor: TEXT,
-            bgColor: '#4D1A2821',
+            iconColor: this.t().text,
+            bgColor: this.t().headerBtnBg,
             btnSize: 40,
             glyphSize: 19,
             onTap: () => this.closeOverlay()
           });
-          Text('每日推荐').layoutWeight(1).fontSize(18).fontWeight(FontWeight.Bold).fontColor(TEXT);
+          Text('每日推荐').layoutWeight(1).fontSize(18).fontWeight(FontWeight.Bold).fontColor(this.t().text);
           CircleIconButton({
             symbol: $r('sys.symbol.arrow_clockwise'),
             label: '换一批推荐',
-            iconColor: TEXT,
-            bgColor: '#4D1A2821',
+            iconColor: this.t().text,
+            bgColor: this.t().headerBtnBg,
             btnSize: 38,
             glyphSize: 17,
             onTap: () => this.openDailyRecommend(true)
@@ -9740,7 +9943,7 @@ struct Index {
         }.width('100%').height(HEADER_BAR_HEIGHT).margin({ top: this.statusBarHeight }).padding({ left: 16, right: 16 });
       }.width('100%').height(this.topSafeHeight() + 34).hitTestBehavior(HitTestMode.Transparent);
     }
-    .width('100%').height('100%').backgroundColor(BG)
+    .width('100%').height('100%').backgroundColor(this.t().bg)
     .transition(
       TransitionEffect.asymmetric(
         TransitionEffect.OPACITY.combine(TransitionEffect.translate({ y: 36 }))
@@ -9755,13 +9958,13 @@ struct Index {
   similarSongsOverlay() {
     Stack({ alignContent: Alignment.Top }) {
       Column().width('100%').height('100%')
-        .linearGradient({ angle: 165, colors: [['#233944', 0], [BG, 0.36], [BG, 1]] });
+        .linearGradient({ angle: 165, colors: [[this.t().bgGradTopQq, 0], [this.t().bg, 0.36], [this.t().bg, 1]] });
 
       if (this.similarLoading) {
         Column({ space: 12 }) {
           Blank().height(this.topSafeHeight() + 90);
-          LoadingProgress().width(36).height(36).color(MINT);
-          Text('正在查找相似曲目…').fontSize(14).fontColor(MUTED);
+          LoadingProgress().width(36).height(36).color(this.t().accent);
+          Text('正在查找相似曲目…').fontSize(14).fontColor(this.t().muted);
         }.width('100%').height('100%').alignItems(HorizontalAlign.Center);
       } else if (this.similarSongs.length === 0) {
         Column({ space: 14 }) {
@@ -9792,12 +9995,12 @@ struct Index {
                   Text('与《' + (this.similarSeedSong ? this.similarSeedSong.title : '') + '》相似')
                     .fontSize(18)
                     .fontWeight(FontWeight.Bold)
-                    .fontColor(TEXT)
+                    .fontColor(this.t().text)
                     .maxLines(1)
                     .textOverflow({ overflow: TextOverflow.Ellipsis });
                   Text('网易云相似曲风推荐 · 共 ' + this.similarSongs.length + ' 首')
                     .fontSize(12)
-                    .fontColor(MUTED);
+                    .fontColor(this.t().muted);
                 }.alignItems(HorizontalAlign.Start).layoutWeight(1);
               }.width('100%').alignItems(VerticalAlign.Center);
 
@@ -9848,7 +10051,7 @@ struct Index {
           .width('100%').height(this.topSafeHeight() + 34)
           .linearGradient({
             angle: 180,
-            colors: [['#9A0E1411', 0], ['#520E1411', 0.42], ['#140E1411', 0.74], ['#000E1411', 1]]
+            colors: [[this.t().headerGrad0, 0], [this.t().headerGrad1, 0.42], [this.t().headerGrad2, 0.74], [this.t().headerGrad3, 1]]
           })
           .opacity(Math.max(0.55, this.detailHeaderBlur))
           .hitTestBehavior(HitTestMode.None);
@@ -9856,18 +10059,18 @@ struct Index {
           CircleIconButton({
             symbol: $r('sys.symbol.chevron_left'),
             label: '返回',
-            iconColor: TEXT,
-            bgColor: '#4D1A2821',
+            iconColor: this.t().text,
+            bgColor: this.t().headerBtnBg,
             btnSize: 40,
             glyphSize: 19,
             onTap: () => this.closeOverlay()
           });
-          Text('相似歌曲').layoutWeight(1).fontSize(18).fontWeight(FontWeight.Bold).fontColor(TEXT);
+          Text('相似歌曲').layoutWeight(1).fontSize(18).fontWeight(FontWeight.Bold).fontColor(this.t().text);
           Blank().width(40);
         }.width('100%').height(HEADER_BAR_HEIGHT).margin({ top: this.statusBarHeight }).padding({ left: 16, right: 16 });
       }.width('100%').height(this.topSafeHeight() + 34).hitTestBehavior(HitTestMode.Transparent);
     }
-    .width('100%').height('100%').backgroundColor(BG)
+    .width('100%').height('100%').backgroundColor(this.t().bg)
     .transition(
       TransitionEffect.asymmetric(
         TransitionEffect.OPACITY.combine(TransitionEffect.translate({ y: 36 }))
@@ -9882,13 +10085,13 @@ struct Index {
   webPlaylistOverlay() {
     Stack({ alignContent: Alignment.Top }) {
       Column().width('100%').height('100%')
-        .linearGradient({ angle: 165, colors: [['#1B3E3A', 0], [BG, 0.36], [BG, 1]] });
+        .linearGradient({ angle: 165, colors: [[this.t().bgGradTopQq, 0], [this.t().bg, 0.36], [this.t().bg, 1]] });
 
       if (!this.activeWebSheet || (this.activeWebSheet.loading && this.activeWebSheet.tracks.length === 0)) {
         Column({ space: 12 }) {
           Blank().height(this.topSafeHeight() + 90);
-          LoadingProgress().width(36).height(36).color(MINT);
-          Text('正在从网页端加载歌单曲目…').fontSize(14).fontColor(MUTED);
+          LoadingProgress().width(36).height(36).color(this.t().accent);
+          Text('正在从网页端加载歌单曲目…').fontSize(14).fontColor(this.t().muted);
         }.width('100%').height('100%').alignItems(HorizontalAlign.Center);
       } else if (this.activeWebSheet.tracks.length === 0) {
         Column({ space: 14 }) {
@@ -9922,7 +10125,7 @@ struct Index {
                     Text(this.activeWebSheet.name)
                       .fontSize(20)
                       .fontWeight(FontWeight.Bold)
-                      .fontColor(TEXT)
+                      .fontColor(this.t().text)
                       .layoutWeight(1)
                       .maxLines(2)
                       .textOverflow({ overflow: TextOverflow.Ellipsis });
@@ -9931,13 +10134,13 @@ struct Index {
                     Text('网页端播放')
                       .fontSize(10)
                       .fontWeight(FontWeight.Bold)
-                      .fontColor(DARK)
+                      .fontColor(this.t().onAccent)
                       .padding({ left: 6, right: 6, top: 2, bottom: 2 })
                       .borderRadius(6)
-                      .backgroundColor(MINT);
+                      .backgroundColor(this.t().accent);
                     Text(this.activeWebSheet.tracks.length + ' 首 · ' + this.activeWebSheet.creator)
                       .fontSize(12)
-                      .fontColor(MUTED)
+                      .fontColor(this.t().muted)
                       .maxLines(1)
                       .textOverflow({ overflow: TextOverflow.Ellipsis });
                   }.alignItems(VerticalAlign.Center);
@@ -10000,7 +10203,7 @@ struct Index {
           .width('100%').height(this.topSafeHeight() + 34)
           .linearGradient({
             angle: 180,
-            colors: [['#9A0E1411', 0], ['#520E1411', 0.42], ['#140E1411', 0.74], ['#000E1411', 1]]
+            colors: [[this.t().headerGrad0, 0], [this.t().headerGrad1, 0.42], [this.t().headerGrad2, 0.74], [this.t().headerGrad3, 1]]
           })
           .opacity(Math.max(0.55, this.detailHeaderBlur))
           .hitTestBehavior(HitTestMode.None);
@@ -10008,8 +10211,8 @@ struct Index {
           CircleIconButton({
             symbol: $r('sys.symbol.chevron_left'),
             label: '返回',
-            iconColor: TEXT,
-            bgColor: '#4D1A2821',
+            iconColor: this.t().text,
+            bgColor: this.t().headerBtnBg,
             btnSize: 40,
             glyphSize: 19,
             onTap: () => this.closeOverlay()
@@ -10018,14 +10221,14 @@ struct Index {
             .layoutWeight(1)
             .fontSize(18)
             .fontWeight(FontWeight.Bold)
-            .fontColor(TEXT)
+            .fontColor(this.t().text)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis });
           CircleIconButton({
             symbol: $r('sys.symbol.arrow_clockwise'),
             label: '更新网页端歌单',
-            iconColor: TEXT,
-            bgColor: '#4D1A2821',
+            iconColor: this.t().text,
+            bgColor: this.t().headerBtnBg,
             btnSize: 38,
             glyphSize: 17,
             onTap: () => this.reloadActiveWebSheet()
@@ -10033,7 +10236,7 @@ struct Index {
         }.width('100%').height(HEADER_BAR_HEIGHT).margin({ top: this.statusBarHeight }).padding({ left: 16, right: 16 });
       }.width('100%').height(this.topSafeHeight() + 34).hitTestBehavior(HitTestMode.Transparent);
     }
-    .width('100%').height('100%').backgroundColor(BG)
+    .width('100%').height('100%').backgroundColor(this.t().bg)
     .transition(
       TransitionEffect.asymmetric(
         TransitionEffect.OPACITY.combine(TransitionEffect.translate({ y: 36 }))
@@ -10048,7 +10251,7 @@ struct Index {
   queueOverlay() {
     Stack({ alignContent: Alignment.Top }) {
       Column().width('100%').height('100%')
-        .backgroundColor('#F40E1411');
+        .backgroundColor(this.isDark ? '#F40E1411' : '#F8F4F7F5');
       Column({ space: 8 }) {
         Blank().height(this.topSafeHeight() + 6);
         if (this.isWebActiveMode()) {
@@ -10057,17 +10260,17 @@ struct Index {
               ? (this.webQueue.length + ' 首歌曲 · ' + (this.webQueueName || '无感播放队列') + ' · ' + this.playModeText())
               : ('多音源播放中 · ' + this.playModeText()))
               .fontSize(13)
-              .fontColor(MUTED)
+              .fontColor(this.t().muted)
               .layoutWeight(1)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis });
             Text('+ 追加推荐')
               .fontSize(12)
               .fontWeight(FontWeight.Medium)
-              .fontColor(MINT)
+              .fontColor(this.t().accent)
               .padding({ left: 10, right: 10, top: 4, bottom: 4 })
               .borderRadius(12)
-              .backgroundColor('#24A9EFAD')
+              .backgroundColor(this.t().accentSoftBg)
               .onClick(() => this.maybeAutoContinueWebQueue(true));
           }.width('100%').alignItems(VerticalAlign.Center);
 
@@ -10090,7 +10293,7 @@ struct Index {
               ListItem() {
                 Text('队列播完后将自动追加「每日推荐」与「无限漫游 FM」')
                   .fontSize(11)
-                  .fontColor(MUTED)
+                  .fontColor(this.t().muted)
                   .width('100%')
                   .textAlign(TextAlign.Center)
                   .padding({ top: 14, bottom: 8 });
@@ -10114,15 +10317,15 @@ struct Index {
           Row({ space: 8 }) {
             Text(this.queue.length + ' 首歌曲 · ' + (this.fmActive ? '无限漫游 FM' : this.playModeText()))
               .fontSize(13)
-              .fontColor(MUTED)
+              .fontColor(this.t().muted)
               .layoutWeight(1);
             Text(this.autoContinueLoading ? '续播加载中…' : (this.fmActive ? '加载更多 FM' : '+ 追加推荐'))
               .fontSize(12)
               .fontWeight(FontWeight.Medium)
-              .fontColor(MINT)
+              .fontColor(this.t().accent)
               .padding({ left: 10, right: 10, top: 4, bottom: 4 })
               .borderRadius(12)
-              .backgroundColor('#24A9EFAD')
+              .backgroundColor(this.t().accentSoftBg)
               .onClick(() => {
                 if (this.fmActive) {
                   this.refillPrivateFmIfNeeded();
@@ -10138,17 +10341,17 @@ struct Index {
                 Column({ space: 4 }) {
                   if (this.autoContinueStartIndex > 0 && idx === this.autoContinueStartIndex) {
                     Row({ space: 6 }) {
-                      SymbolGlyph($r('sys.symbol.radiostation')).fontSize(12).fontColor([MINT]);
+                      SymbolGlyph($r('sys.symbol.radiostation')).fontSize(12).fontColor([this.t().accent]);
                       Text('歌单播完后自动续播 · ' + (this.autoContinueLabel || '每日推荐 / 无限漫游 FM'))
                         .fontSize(11)
                         .fontWeight(FontWeight.Medium)
-                        .fontColor(MINT);
+                        .fontColor(this.t().accent);
                     }
                     .width('100%')
                     .padding({ left: 10, right: 10, top: 6, bottom: 6 })
                     .margin({ top: 6, bottom: 2 })
                     .borderRadius(10)
-                    .backgroundColor('#1E2F26');
+                    .backgroundColor(this.t().accentSoftBg);
                   }
                   SongRowItem({
                     title: song.title,
@@ -10167,7 +10370,7 @@ struct Index {
             ListItem() {
               Text('队列播完后将自动续播「每日推荐」与「无限漫游 FM」')
                 .fontSize(11)
-                .fontColor(MUTED)
+                .fontColor(this.t().muted)
                 .width('100%')
                 .textAlign(TextAlign.Center)
                 .padding({ top: 14, bottom: 8 });
@@ -10182,22 +10385,22 @@ struct Index {
           CircleIconButton({
             symbol: $r('sys.symbol.chevron_left'),
             label: '返回',
-            iconColor: TEXT,
-            bgColor: '#4D1A2821',
+            iconColor: this.t().text,
+            bgColor: this.t().headerBtnBg,
             btnSize: 40,
             glyphSize: 19,
             onTap: () => this.closeOverlay()
           });
           Row({ space: 8 }) {
-            Text('播放队列').fontSize(18).fontWeight(FontWeight.Bold).fontColor(TEXT);
+            Text('播放队列').fontSize(18).fontWeight(FontWeight.Bold).fontColor(this.t().text);
             if (this.isWebActiveMode()) {
               Text('网页')
                 .fontSize(10)
                 .fontWeight(FontWeight.Bold)
-                .fontColor(DARK)
+                .fontColor(this.t().onAccent)
                 .padding({ left: 6, right: 6, top: 2, bottom: 2 })
                 .borderRadius(6)
-                .backgroundColor(MINT);
+                .backgroundColor(this.t().accent);
             } else if (this.fmActive) {
               Text('私人 FM')
                 .fontSize(10)
@@ -10211,8 +10414,8 @@ struct Index {
           CircleIconButton({
             symbol: this.playModeSymbol(),
             label: '切换播放顺序',
-            iconColor: TEXT,
-            bgColor: '#4D1A2821',
+            iconColor: this.t().text,
+            bgColor: this.t().headerBtnBg,
             btnSize: 38,
             glyphSize: 18,
             onTap: () => this.cyclePlayMode()
@@ -10484,19 +10687,24 @@ struct Index {
   @Builder
   unifiedPlayerLayer() {
     Stack({ alignContent: Alignment.TopStart }) {
-      // 1. Mini-Player Liquid Frosted Glass optically matched to official HdsTabs IMMERSIVE material
+      // 1. Mini-Player Liquid Frosted Glass optically matched to official HdsTabs IMMERSIVE material (Light & Dark!)
       if (this.playerProgress < 0.30) {
         Column()
           .width('100%')
           .height('100%')
           .borderRadius(this.playerCardRadius())
-          .linearGradient({
-            angle: 180,
-            colors: [['#18FFFFFF', 0], ['#04FFFFFF', 0.44], ['#00000000', 0.76], ['#10FFFFFF', 1]]
-          })
+          .linearGradient(this.isDark
+            ? {
+              angle: 180,
+              colors: [['#18FFFFFF', 0], ['#04FFFFFF', 0.44], ['#00000000', 0.76], ['#10FFFFFF', 1]]
+            }
+            : {
+              angle: 180,
+              colors: [['#38FFFFFF', 0], ['#14FFFFFF', 0.48], ['#04FFFFFF', 0.82], ['#1CFFFFFF', 1]]
+            })
           .clip(true)
           .opacity(this.clamp01(1 - this.playerProgress / 0.26))
-          .attributeModifier(this.miniGlassModifier)
+          .attributeModifier(this.isDark ? this.miniGlassDark : this.miniGlassLight)
           .hitTestBehavior(HitTestMode.None);
       }
 
@@ -10540,8 +10748,8 @@ struct Index {
           .value(this.activeDisplayPermille())
           .width(this.miniRingSize())
           .height(this.miniRingSize())
-          .color(MINT)
-          .backgroundColor('#32FFFFFF')
+          .color(this.t().accent)
+          .backgroundColor(this.isDark ? '#32FFFFFF' : '#20111C16')
           .style({ strokeWidth: 2.2, enableSmoothEffect: true })
           .position({ x: this.miniRingOffset() + 1, y: this.miniRingOffset() })
           .opacity(this.clamp01(1 - this.playerProgress / 0.16))
@@ -10549,7 +10757,7 @@ struct Index {
           .hitTestBehavior(HitTestMode.None);
       }
 
-      // 4. Mini-Player Text & Controls ([上一首] [播放/暂停] [下一首] [队列], smoothly adapts across stacked 48vp <-> side 56vp!)
+      // 4. Mini-Player Text & Controls ([上一首] [播放/暂停] [下一首] [队列])
       if (this.playerProgress < 0.34) {
         Row({ space: 1 }) {
           Column({ space: 1 }) {
@@ -10558,10 +10766,10 @@ struct Index {
                 Text('网页')
                   .fontSize(9)
                   .fontWeight(FontWeight.Bold)
-                  .fontColor(DARK)
+                  .fontColor(this.t().onAccent)
                   .padding({ left: 5, right: 5, top: 1, bottom: 1 })
                   .borderRadius(5)
-                  .backgroundColor(MINT);
+                  .backgroundColor(this.t().accent);
               } else if (this.fmActive) {
                 Text('FM')
                   .fontSize(9)
@@ -10574,7 +10782,7 @@ struct Index {
               Text(this.activeDisplaySong() ? this.activeDisplaySong()!.title : '')
                 .fontSize(this.isMiniStackedAboveDock() ? 13 : 14)
                 .fontWeight(FontWeight.Medium)
-                .fontColor(TEXT)
+                .fontColor(this.t().text)
                 .layoutWeight(1)
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis });
@@ -10583,7 +10791,7 @@ struct Index {
             Text(!this.isWebActiveMode() && this.phase === PlayPhase.Error
               ? '播放失败 · 点击查看'
               : (this.activeDisplaySong() ? this.activeDisplaySong()!.artist : ''))
-              .fontSize(11).fontColor('#A8B3AC').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis });
+              .fontSize(11).fontColor(this.t().muted).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis });
           }
           .alignItems(HorizontalAlign.Start)
           .justifyContent(FlexAlign.Center)
@@ -10596,7 +10804,7 @@ struct Index {
           CircleIconButton({
             symbol: $r('sys.symbol.backward_end_fill'),
             label: '上一首',
-            iconColor: '#E8F2EC',
+            iconColor: this.isDark ? '#E8F2EC' : '#1E2D25',
             bgColor: 'transparent',
             btnSize: this.dockCollapsed ? 25 : 28,
             glyphSize: this.dockCollapsed ? 14 : 15,
@@ -10605,14 +10813,14 @@ struct Index {
           });
 
           if (this.activeDisplayPhase() === PlayPhase.Loading) {
-            LoadingProgress().width(24).height(24).color(TEXT).margin({ left: 2, right: 2 })
+            LoadingProgress().width(24).height(24).color(this.t().text).margin({ left: 2, right: 2 })
               .accessibilityText('正在加载音频');
           } else {
             CircleIconButton({
               symbol: this.activeDisplayPhase() === PlayPhase.Playing ? $r('sys.symbol.pause_fill') : $r('sys.symbol.play_fill'),
               label: this.activeDisplayPhase() === PlayPhase.Playing ? '暂停' : '播放',
-              iconColor: '#121514',
-              bgColor: '#F2F7F3',
+              iconColor: this.isDark ? '#121514' : '#FFFFFF',
+              bgColor: this.isDark ? '#F2F7F3' : '#111C16',
               btnSize: this.dockCollapsed ? 28 : 30,
               glyphSize: 13,
               onTap: () => this.activeTogglePlayback()
@@ -10621,7 +10829,7 @@ struct Index {
           CircleIconButton({
             symbol: $r('sys.symbol.forward_end_fill'),
             label: '下一首',
-            iconColor: '#F2F7F3',
+            iconColor: this.isDark ? '#F2F7F3' : '#1E2D25',
             bgColor: 'transparent',
             btnSize: this.dockCollapsed ? 25 : 28,
             glyphSize: this.dockCollapsed ? 14 : 15,
@@ -10631,7 +10839,7 @@ struct Index {
           CircleIconButton({
             symbol: $r('sys.symbol.list_bullet'),
             label: '播放队列',
-            iconColor: '#C5CFC9',
+            iconColor: this.isDark ? '#C5CFC9' : '#4E6056',
             bgColor: 'transparent',
             btnSize: this.dockCollapsed ? 25 : 28,
             glyphSize: this.dockCollapsed ? 15 : 16,
@@ -11127,7 +11335,7 @@ struct Index {
     .borderRadius(this.playerCardRadius())
     .shadow({
       radius: 22 * (1 - this.playerEdgeEase()),
-      color: this.playerEdgeEase() < 0.98 ? '#66000000' : '#00000000',
+      color: this.playerEdgeEase() < 0.98 ? (this.isDark ? '#66000000' : '#240A1610') : '#00000000',
       offsetY: 8 * (1 - this.playerEdgeEase())
     })
     .clip(true)
@@ -11234,7 +11442,7 @@ struct Index {
   build() {
     Stack({ alignContent: Alignment.Center }) {
       Column().width('100%').height('100%')
-        .linearGradient({ angle: 161, colors: [['#1B332A', 0], [BG, 0.34], ['#0C120F', 1]] });
+        .linearGradient({ angle: 161, colors: [[this.t().bgGradTop, 0], [this.t().bg, 0.34], [this.t().bgGradBottom, 1]] });
 
       // Centered Viewport Shell hosting Main App + Overlays + 1-Shot Morphing Playlist & Player + Detail Sheet
       Stack({ alignContent: Alignment.BottomEnd }) {
@@ -11715,6 +11923,6 @@ struct Index {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(BG);
+    .backgroundColor(this.t().bg);
   }
 }
