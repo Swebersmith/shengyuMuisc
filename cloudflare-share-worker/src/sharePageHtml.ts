@@ -113,10 +113,13 @@ export function renderSharePlayerHtml(
 
     .shell {
       position: relative; z-index: 1;
-      max-width: 980px; margin: 0 auto;
-      padding: max(18px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+      max-width: 1060px; margin: 0 auto;
+      padding: max(16px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(22px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
       min-height: 100vh; min-height: 100dvh;
-      display: flex; flex-direction: column; gap: 16px;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    @media (max-width: 400px) {
+      .shell { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
     }
 
     /* Top Header */
@@ -150,44 +153,64 @@ export function renderSharePlayerHtml(
     }
     .mode-btn.active { background: var(--accent); color: var(--dark); border-color: transparent; }
 
-    /* Main Stage */
+    /* Main Stage: Phone Portrait / Landscape Phone / Tablet / Wide Desktop */
     .stage {
-      flex: 1; display: grid; grid-template-columns: 1fr; gap: 18px; align-items: stretch;
+      flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: stretch;
     }
     @media (min-width: 820px) {
-      .stage { grid-template-columns: 390px 1fr; gap: 26px; align-items: center; }
+      .stage { grid-template-columns: 390px minmax(0, 1fr); gap: 26px; align-items: center; }
       .mode-btn { display: none; }
+    }
+    @media (min-width: 1120px) {
+      .stage { grid-template-columns: 420px minmax(0, 1fr); gap: 32px; }
+    }
+    /* Rotated Phone Landscape: side-by-side compact stage */
+    @media (max-height: 520px) and (min-width: 560px) and (max-width: 900px) {
+      .stage { grid-template-columns: 290px minmax(0, 1fr); gap: 14px; align-items: stretch; }
+      .mode-btn { display: none; }
+      .player-panel { padding: 14px; gap: 10px; }
+      .cover-wrap { width: 104px !important; border-radius: 16px !important; }
+      .title { font-size: 16px !important; }
+      .play-btn { width: 50px !important; height: 50px !important; }
+      .lyrics-panel { height: calc(100dvh - 108px); min-height: 0; }
+      .lyrics-box { height: 100%; padding: 72px 10px; text-align: left; }
     }
 
     .player-panel, .lyrics-panel {
       background: var(--glass); backdrop-filter: blur(34px); -webkit-backdrop-filter: blur(34px);
-      border: 1px solid var(--border); border-radius: 28px;
+      border: 1px solid var(--border); border-radius: 26px;
       box-shadow: 0 24px 64px rgba(0, 0, 0, 0.42);
+      min-width: 0; max-width: 100%;
     }
     .player-panel {
-      padding: 24px 22px 22px; display: flex; flex-direction: column; gap: 18px;
+      padding: 22px 20px 20px; display: flex; flex-direction: column; gap: 16px;
+    }
+    @media (max-width: 400px) {
+      .player-panel { padding: 18px 15px 16px; gap: 14px; border-radius: 22px; }
+      .lyrics-panel { border-radius: 22px; }
     }
     .lyrics-panel {
-      padding: 18px 16px; display: flex; flex-direction: column; gap: 10px;
-      min-height: 290px;
+      padding: 16px 14px; display: flex; flex-direction: column; gap: 10px;
+      min-height: 260px;
     }
     @media (min-width: 820px) {
-      .lyrics-panel { height: min(640px, calc(100vh - 150px)); padding: 24px 26px; }
+      .lyrics-panel { height: min(650px, calc(100dvh - 146px)); padding: 24px 26px; }
     }
 
     .stage.lyrics-focus .cover-stage { display: none; }
     .stage.lyrics-focus .lyrics-panel { min-height: min(460px, 56dvh); }
 
     /* Cover Art */
-    .cover-stage { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+    .cover-stage { display: flex; flex-direction: column; align-items: center; gap: 15px; }
     .cover-wrap {
-      width: min(256px, 68vw); aspect-ratio: 1; border-radius: 22px; overflow: hidden;
+      width: min(256px, 64vw); aspect-ratio: 1; border-radius: 22px; overflow: hidden;
       position: relative; background: linear-gradient(135deg, #27533E, #121E18);
       border: 1px solid rgba(255,255,255,0.14);
       box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55);
       transform: scale(0.95);
       transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.55s ease;
     }
+    @media (min-width: 1120px) { .cover-wrap { width: 276px; } }
     .cover-wrap.playing {
       transform: scale(1.0);
       box-shadow: 0 26px 60px rgba(0, 0, 0, 0.65), 0 0 42px rgba(169, 239, 173, 0.14);
@@ -869,6 +892,23 @@ export function renderSharePlayerHtml(
         document.execCommand('copy');
         document.body.removeChild(ta);
         showToast('已复制分享链接');
+      }
+    });
+
+    // Desktop keyboard shortcuts (Space play/pause, Left/Right seek 15s)
+    document.addEventListener('keydown', (ev) => {
+      if (ev.code === 'Space') {
+        ev.preventDefault();
+        if (audio.paused) startOrResumePlayback();
+        else { userWantsPlay = false; audio.pause(); }
+      } else if (ev.key === 'ArrowLeft' && audio.src) {
+        ev.preventDefault();
+        audio.currentTime = Math.max(0, audio.currentTime - 15);
+        syncLyrics(audio.currentTime, true);
+      } else if (ev.key === 'ArrowRight' && audio.src && isFinite(audio.duration)) {
+        ev.preventDefault();
+        audio.currentTime = Math.min(audio.duration, audio.currentTime + 15);
+        syncLyrics(audio.currentTime, true);
       }
     });
   </script>

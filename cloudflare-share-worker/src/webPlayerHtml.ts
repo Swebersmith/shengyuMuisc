@@ -1,12 +1,13 @@
 /**
  * 声屿Music · 网页版 LX 音源播放器 (/player, /web)
- * Features:
- *   - Browser-local LX Music custom .js source manager (URL / local file / paste, persisted in localStorage)
- *   - Isolated /lx-sandbox execution with SSRF-safe Worker HTTP & audio-stream proxies
- *   - Official multi-platform search & hot charts (NetEase, QQ Music, Kugou, Kuwo, Migu)
- *   - 60fps synced bilingual lyrics, quality switching, queue, play modes, Media Session API
- *   - Light / Dark theme toggle
- *   - One-click "生成声屿分享页" (POST /api/share -> /s/:id)
+ * Multi-device responsive design:
+ *   - Small & Standard Phones (< 768px): compact 1-row floating mini-bar while browsing,
+ *     full scrubber + controls in Now Playing view, 16px inputs (no iOS zoom), bottom-sheet modals,
+ *     safe-area insets for notches/home bars & rotated landscape phones.
+ *   - Foldables & Portrait Tablets (640px - 919px): spacious 2-col hot charts, full-dvh lyrics.
+ *   - Landscape Tablets, Laptops & Wide Desktop (>= 920px / >= 1360px): dual-pane independent
+ *     scrolling workspace, ambient artwork backdrop, full 3-column player bar with mute/volume,
+ *     and desktop keyboard shortcuts (Space, Left/Right, Up/Down, /, Esc).
  */
 
 import { escapeHtml, safeEmbedJson } from './shared';
@@ -22,18 +23,18 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>声屿Music Web · LX 音源在线播放器</title>
   <meta name="description" content="声屿Music 网页版 LX 音源播放器，支持导入自定义 LX 音源脚本、网易云与 QQ 音乐官方搜索、实时同步歌词与一键生成歌曲分享页。" />
-  <meta name="theme-color" content="#0B110E" />
+  <meta id="themeColorMeta" name="theme-color" content="#0B110E" />
   <style>
     :root {
       --bg: #0B110E;
       --bg-grad: radial-gradient(circle at 18% 8%, rgba(42, 114, 78, 0.42), #0B110E 58%);
-      --panel: rgba(20, 30, 25, 0.76);
+      --panel: rgba(20, 30, 25, 0.74);
       --panel-solid: #141E19;
       --panel-hover: rgba(255, 255, 255, 0.06);
-      --input-bg: rgba(255, 255, 255, 0.07);
+      --input-bg: rgba(255, 255, 255, 0.075);
       --border: rgba(255, 255, 255, 0.10);
       --text: #F2F7F4;
-      --muted: rgba(226, 238, 231, 0.62);
+      --muted: rgba(226, 238, 231, 0.64);
       --faint: rgba(226, 238, 231, 0.38);
       --accent: #A9EFAD;
       --accent-2: #9EE8E5;
@@ -41,12 +42,15 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
       --warn: #FFD39E;
       --danger: #FF8C8C;
       --shadow: 0 18px 50px rgba(0, 0, 0, 0.42);
+      --ambient-opacity: 0.24;
       --pct: 0%;
+      --topbar-h: 58px;
+      --bar-h: 82px;
     }
     html[data-theme="light"] {
       --bg: #F3F7F4;
       --bg-grad: radial-gradient(circle at 18% 8%, rgba(169, 239, 173, 0.36), #F3F7F4 62%);
-      --panel: rgba(255, 255, 255, 0.86);
+      --panel: rgba(255, 255, 255, 0.84);
       --panel-solid: #FFFFFF;
       --panel-hover: rgba(16, 40, 28, 0.05);
       --input-bg: rgba(16, 40, 28, 0.06);
@@ -60,31 +64,47 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
       --warn: #B85D00;
       --danger: #C93535;
       --shadow: 0 14px 38px rgba(16, 40, 28, 0.10);
+      --ambient-opacity: 0.14;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
-      margin: 0; padding: 0; min-height: 100%;
+      margin: 0; padding: 0; min-height: 100%; min-height: 100dvh;
       background: var(--bg); color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "HarmonyOS Sans SC", "SF Pro Display", "PingFang SC", "Microsoft YaHei", sans-serif;
-    }
-    body {
-      background-image: var(--bg-grad);
-      background-attachment: fixed;
       overflow-x: hidden;
     }
     button, input, textarea, select { font-family: inherit; }
+
+    /* Fixed Ambient Backdrop (avoids mobile background-attachment: fixed jank) */
+    .bg-layer {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+      background: var(--bg-grad);
+    }
+    .bg-layer img {
+      width: 100%; height: 100%; object-fit: cover;
+      transform: scale(1.28); filter: blur(80px) saturate(1.3);
+      opacity: 0; transition: opacity 0.7s ease;
+    }
+    .bg-layer img.visible { opacity: var(--ambient-opacity); }
+
+    /* Subtle Custom Scrollbar for Desktop */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(128, 150, 138, 0.25); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(128, 150, 138, 0.45); }
 
     /* Top Bar */
     .topbar {
       position: sticky; top: 0; z-index: 30;
       display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      padding: max(12px, env(safe-area-inset-top)) 16px 12px;
+      padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+      min-height: var(--topbar-h);
       background: color-mix(in srgb, var(--panel-solid) 82%, transparent);
       backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
       border-bottom: 1px solid var(--border);
     }
     .brand {
-      display: inline-flex; align-items: center; gap: 9px;
+      display: inline-flex; align-items: center; gap: 8px;
       text-decoration: none; color: var(--text); font-weight: 800; font-size: 15px;
       letter-spacing: -0.01em; flex-shrink: 0;
     }
@@ -95,18 +115,18 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
       box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 35%, transparent);
     }
     .brand-sub {
-      font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+      font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
       background: var(--input-bg); color: var(--accent);
     }
     .top-actions { display: flex; align-items: center; gap: 8px; min-width: 0; }
     .lx-pill {
       display: inline-flex; align-items: center; gap: 7px;
-      height: 34px; padding: 0 13px; border-radius: 999px;
+      height: 36px; padding: 0 13px; border-radius: 999px;
       border: 1px solid var(--border); background: var(--input-bg); color: var(--text);
       font-size: 12.5px; font-weight: 700; cursor: pointer; max-width: 240px;
       transition: transform 0.14s ease, border-color 0.2s ease, background 0.2s ease;
     }
-    .lx-pill:hover { border-color: var(--accent); }
+    @media (hover: hover) { .lx-pill:hover { border-color: var(--accent); } }
     .lx-pill:active { transform: scale(0.97); }
     .lx-pill span.lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--faint); }
@@ -116,70 +136,111 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
     @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 
     .icon-pill {
-      width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--border);
+      width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--border);
       background: var(--input-bg); color: var(--text); cursor: pointer;
       display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
       transition: transform 0.14s ease, background 0.2s ease;
     }
-    .icon-pill:hover { background: var(--panel-hover); }
-    .icon-pill:active { transform: scale(0.93); }
+    @media (hover: hover) { .icon-pill:hover { background: var(--panel-hover); } }
+    .icon-pill:active { transform: scale(0.92); }
 
-    /* Mobile View Tabs */
+    @media (max-width: 460px) {
+      .topbar { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+      .brand-sub { display: none; }
+      .lx-pill { max-width: min(46vw, 172px); height: 34px; padding: 0 10px; font-size: 12px; }
+      .icon-pill { width: 34px; height: 34px; }
+    }
+
+    /* Mobile / Portrait-Tablet Sticky View Switcher */
     .mobile-tabs {
-      display: flex; gap: 8px; padding: 10px 14px 0; max-width: 1240px; margin: 0 auto;
+      position: sticky; top: var(--topbar-h); z-index: 25;
+      display: flex; gap: 6px;
+      padding: 8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+      background: color-mix(in srgb, var(--bg) 76%, transparent);
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--border);
     }
     .m-tab {
-      flex: 1; height: 36px; border-radius: 12px; border: 1px solid var(--border);
-      background: var(--panel); color: var(--muted); font-size: 13px; font-weight: 700;
-      cursor: pointer; transition: all 0.18s ease;
+      flex: 1; height: 36px; border-radius: 12px; border: 1px solid transparent;
+      background: var(--input-bg); color: var(--muted); font-size: 13px; font-weight: 700;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      transition: all 0.18s ease;
     }
-    .m-tab.active { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+    .m-tab.active { background: var(--accent); color: var(--accent-ink); }
+    .m-tab-dot {
+      width: 6px; height: 6px; border-radius: 50%; background: var(--accent); display: none;
+    }
+    .m-tab.has-track:not(.active) .m-tab-dot { display: inline-block; }
     @media (min-width: 920px) { .mobile-tabs { display: none; } }
 
     /* Main Workspace Grid */
     .workspace {
-      max-width: 1240px; margin: 0 auto;
-      padding: 14px 14px 124px;
-      display: grid; grid-template-columns: 1fr; gap: 16px;
+      position: relative; z-index: 1;
+      max-width: 1320px; width: 100%; margin: 0 auto;
+      padding: 12px max(12px, env(safe-area-inset-right)) calc(90px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+      display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px;
     }
+    .workspace[data-view="now"] {
+      padding-bottom: calc(136px + env(safe-area-inset-bottom));
+    }
+
+    /* Dual-Pane Independent-Scroll Desktop Layout (>= 920px) */
     @media (min-width: 920px) {
       .workspace {
-        grid-template-columns: minmax(0, 1.18fr) minmax(350px, 0.82fr);
-        padding: 18px 20px 116px;
-        gap: 20px; align-items: start;
+        grid-template-columns: minmax(0, 1.18fr) minmax(360px, 0.82fr);
+        padding: 16px max(20px, env(safe-area-inset-right)) 16px max(20px, env(safe-area-inset-left));
+        height: calc(100dvh - var(--topbar-h) - var(--bar-h));
+        gap: 18px; align-items: stretch; overflow: hidden;
+      }
+      .workspace[data-view="now"] { padding-bottom: 16px; }
+    }
+    @media (min-width: 1360px) {
+      .workspace {
+        max-width: 1480px;
+        grid-template-columns: minmax(0, 1.2fr) minmax(430px, 0.8fr);
+        gap: 22px;
       }
     }
 
     .card {
       background: var(--panel);
       backdrop-filter: blur(28px); -webkit-backdrop-filter: blur(28px);
-      border: 1px solid var(--border); border-radius: 24px;
+      border: 1px solid var(--border); border-radius: 22px;
       box-shadow: var(--shadow);
+      min-width: 0; max-width: 100%;
     }
 
-    /* Mobile visibility toggle */
+    /* Mobile / Portrait-Tablet Pane Visibility */
     @media (max-width: 919px) {
       .workspace[data-view="search"] .right-col { display: none; }
       .workspace[data-view="now"] .left-col { display: none; }
     }
 
     /* Left Column: Search & Discovery */
-    .search-card { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+    .search-card {
+      padding: 14px; display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; max-width: 100%;
+    }
+    .left-scroll { min-width: 0; max-width: 100%; }
+    @media (min-width: 640px) { .search-card { padding: 18px; gap: 14px; } }
+    @media (min-width: 920px) {
+      .search-card { height: 100%; overflow: hidden; }
+      .left-scroll { flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px; }
+    }
     .plat-tabs {
-      display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px;
+      display: flex; gap: 6px; width: 100%; min-width: 0; max-width: 100%;
+      overflow-x: auto; scrollbar-width: none; padding-bottom: 2px;
+      -webkit-overflow-scrolling: touch; flex-shrink: 0;
     }
     .plat-tabs::-webkit-scrollbar { display: none; }
     .plat-btn {
       padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border);
       background: var(--input-bg); color: var(--muted); font-size: 12.5px; font-weight: 700;
-      cursor: pointer; white-space: nowrap; transition: all 0.16s ease;
+      cursor: pointer; white-space: nowrap; transition: all 0.16s ease; flex-shrink: 0;
     }
     .plat-btn.active { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 
-    .search-row { display: flex; gap: 8px; }
-    .search-input-wrap {
-      flex: 1; position: relative; display: flex; align-items: center;
-    }
+    .search-row { display: flex; gap: 8px; flex-shrink: 0; }
+    .search-input-wrap { flex: 1; position: relative; display: flex; align-items: center; min-width: 0; }
     .search-input {
       width: 100%; height: 42px; padding: 0 36px 0 38px; border-radius: 14px;
       border: 1px solid var(--border); background: var(--input-bg); color: var(--text);
@@ -191,7 +252,7 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
       display: inline-flex; align-items: center;
     }
     .clear-btn {
-      position: absolute; right: 8px; width: 24px; height: 24px; border-radius: 50%;
+      position: absolute; right: 6px; width: 28px; height: 28px; border-radius: 50%;
       border: none; background: transparent; color: var(--muted); cursor: pointer;
       display: none; align-items: center; justify-content: center;
     }
@@ -205,10 +266,10 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
 
     .notice-banner {
       display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      padding: 10px 13px; border-radius: 14px;
+      padding: 10px 13px; border-radius: 14px; flex-shrink: 0;
       background: color-mix(in srgb, var(--accent) 12%, transparent);
       border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
-      font-size: 12.5px; line-height: 1.45;
+      font-size: 12px; line-height: 1.45;
     }
     .notice-banner button {
       flex-shrink: 0; padding: 6px 12px; border-radius: 999px; border: none;
@@ -216,56 +277,52 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
     }
 
     /* Discovery (History + Hot Search) */
-    .section-head {
-      display: flex; align-items: center; justify-content: space-between; margin: 2px 2px 8px;
-    }
+    .section-head { display: flex; align-items: center; justify-content: space-between; margin: 2px 2px 8px; }
     .section-title { font-size: 13px; font-weight: 800; color: var(--muted); letter-spacing: 0.02em; }
     .text-btn {
-      background: none; border: none; color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer;
+      background: none; border: none; color: var(--muted); font-size: 12.5px; font-weight: 600; cursor: pointer; padding: 4px 6px;
     }
-    .text-btn:hover { color: var(--accent); }
+    @media (hover: hover) { .text-btn:hover { color: var(--accent); } }
     .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 14px; }
     .chip {
-      padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border);
+      padding: 7px 12px; border-radius: 999px; border: 1px solid var(--border);
       background: var(--input-bg); color: var(--text); font-size: 12.5px; cursor: pointer;
       transition: all 0.15s ease;
     }
-    .chip:hover { border-color: var(--accent); color: var(--accent); }
+    @media (hover: hover) { .chip:hover { border-color: var(--accent); color: var(--accent); } }
 
-    .hot-grid {
-      display: grid; grid-template-columns: 1fr; gap: 12px;
-    }
-    @media (min-width: 600px) { .hot-grid { grid-template-columns: 1fr 1fr; } }
+    .hot-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    @media (min-width: 580px) { .hot-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
     .hot-box {
       padding: 13px; border-radius: 18px; border: 1px solid var(--border); background: var(--input-bg);
+      min-width: 0; max-width: 100%;
     }
-    .hot-box-title {
-      font-size: 13px; font-weight: 800; margin-bottom: 10px;
-      display: flex; align-items: center; gap: 6px;
-    }
-    .hot-list { display: flex; flex-direction: column; gap: 4px; }
+    .hot-box-title { font-size: 13px; font-weight: 800; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+    .hot-list { display: flex; flex-direction: column; gap: 2px; }
     .hot-row {
-      display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px;
+      display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 10px;
       border: none; background: transparent; color: var(--text); cursor: pointer;
       text-align: left; font-size: 13px; transition: background 0.14s ease;
     }
-    .hot-row:hover { background: var(--panel-hover); }
-    .hot-num { width: 18px; font-size: 12px; font-weight: 800; color: var(--faint); text-align: center; }
+    @media (hover: hover) { .hot-row:hover { background: var(--panel-hover); } }
+    .hot-row:active { background: var(--panel-hover); }
+    .hot-num { width: 18px; font-size: 12px; font-weight: 800; color: var(--faint); text-align: center; flex-shrink: 0; }
     .hot-num.top { color: var(--accent); }
     .hot-word { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .hot-badge {
-      font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 5px;
+      font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 5px; flex-shrink: 0;
       background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent);
     }
 
     /* Track Results */
     .track-list { display: flex; flex-direction: column; gap: 4px; }
     .track-row {
-      display: flex; align-items: center; gap: 11px; padding: 9px 10px;
+      display: flex; align-items: center; gap: 10px; padding: 9px 10px;
       border-radius: 14px; cursor: pointer; transition: background 0.15s ease;
       border: 1px solid transparent;
     }
-    .track-row:hover { background: var(--panel-hover); }
+    @media (hover: hover) { .track-row:hover { background: var(--panel-hover); } }
+    .track-row:active { background: var(--panel-hover); }
     .track-row.active {
       background: color-mix(in srgb, var(--accent) 13%, transparent);
       border-color: color-mix(in srgb, var(--accent) 30%, transparent);
@@ -277,9 +334,7 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
     }
     .track-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .track-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-    .track-title {
-      font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    }
+    .track-title { font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .track-row.active .track-title { color: var(--accent); }
     .track-sub {
       font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -290,63 +345,62 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
       background: var(--input-bg); color: var(--accent-2); flex-shrink: 0;
     }
     .track-dur { font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; flex-shrink: 0; }
-    .row-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    .row-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
     .mini-btn {
-      width: 30px; height: 30px; border-radius: 50%; border: none;
+      width: 34px; height: 34px; border-radius: 50%; border: none;
       background: transparent; color: var(--muted); cursor: pointer;
       display: inline-flex; align-items: center; justify-content: center;
       transition: background 0.14s ease, color 0.14s ease;
     }
-    .mini-btn:hover { background: var(--input-bg); color: var(--accent); }
+    @media (hover: hover) { .mini-btn:hover { background: var(--input-bg); color: var(--accent); } }
+    .mini-btn:active { background: var(--input-bg); color: var(--accent); }
+    @media (max-width: 480px) {
+      .track-row { padding: 8px 6px; gap: 9px; }
+      .track-dur { display: none; }
+      .mini-btn { width: 36px; height: 36px; }
+    }
 
     .load-more-btn {
-      width: 100%; height: 40px; border-radius: 14px; border: 1px solid var(--border);
+      width: 100%; height: 42px; border-radius: 14px; border: 1px solid var(--border);
       background: var(--input-bg); color: var(--text); font-size: 13px; font-weight: 700;
-      cursor: pointer; margin-top: 6px;
+      cursor: pointer; margin-top: 8px;
     }
-    .load-more-btn:hover { border-color: var(--accent); color: var(--accent); }
+    @media (hover: hover) { .load-more-btn:hover { border-color: var(--accent); color: var(--accent); } }
     .empty-state {
-      text-align: center; padding: 38px 16px; color: var(--muted); font-size: 13.5px; line-height: 1.6;
+      text-align: center; padding: 36px 16px; color: var(--muted); font-size: 13.5px; line-height: 1.6;
     }
 
     /* Right Column: Now Playing + Lyrics + Queue */
     .now-card {
-      padding: 18px; display: flex; flex-direction: column; gap: 14px;
+      padding: 16px; display: flex; flex-direction: column; gap: 12px; min-height: 0;
     }
-    @media (min-width: 920px) {
-      .now-card { position: sticky; top: 72px; max-height: calc(100vh - 180px); }
-    }
-    .now-switch {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    }
-    .seg-tabs {
-      display: inline-flex; padding: 3px; border-radius: 12px; background: var(--input-bg);
-    }
+    @media (min-width: 640px) { .now-card { padding: 20px; gap: 14px; } }
+    @media (min-width: 920px) { .now-card { height: 100%; overflow: hidden; } }
+
+    .now-switch { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; }
+    .seg-tabs { display: inline-flex; padding: 3px; border-radius: 12px; background: var(--input-bg); }
     .seg-btn {
       padding: 6px 13px; border-radius: 9px; border: none; background: transparent;
       color: var(--muted); font-size: 12.5px; font-weight: 700; cursor: pointer;
     }
     .seg-btn.active { background: var(--accent); color: var(--accent-ink); }
 
-    .now-hero {
-      display: flex; align-items: center; gap: 14px;
-    }
+    .now-hero { display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
     .now-cover {
-      width: 78px; height: 78px; border-radius: 16px; overflow: hidden; flex-shrink: 0;
+      width: 72px; height: 72px; border-radius: 16px; overflow: hidden; flex-shrink: 0;
       background: linear-gradient(135deg, #27533E, #121E18);
       border: 1px solid var(--border); box-shadow: 0 10px 26px rgba(0,0,0,0.34);
       display: flex; align-items: center; justify-content: center; color: var(--accent);
       transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
     }
+    @media (min-width: 640px) { .now-cover { width: 86px; height: 86px; border-radius: 18px; } }
+    @media (min-width: 1360px) { .now-cover { width: 100px; height: 100px; border-radius: 20px; } }
     .now-cover.playing { transform: scale(1.04); }
     .now-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .now-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-    .now-title {
-      font-size: 17px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    }
-    .now-artist {
-      font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    }
+    .now-title { font-size: 16.5px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    @media (min-width: 1360px) { .now-title { font-size: 19px; } }
+    .now-artist { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .now-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
     .badge {
       font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
@@ -355,12 +409,12 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
     .badge.accent { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); }
 
     .now-toolbar {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; flex-shrink: 0;
     }
-    .qual-pills { display: inline-flex; gap: 4px; }
+    .qual-pills { display: inline-flex; gap: 4px; flex-wrap: wrap; }
     .qual-btn {
-      padding: 4px 9px; border-radius: 8px; border: 1px solid var(--border);
-      background: var(--input-bg); color: var(--muted); font-size: 11px; font-weight: 700; cursor: pointer;
+      padding: 5px 10px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--input-bg); color: var(--muted); font-size: 11.5px; font-weight: 700; cursor: pointer;
     }
     .qual-btn.active { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
     .share-now-btn {
@@ -372,54 +426,65 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
     .share-now-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
     .status-line {
-      font-size: 12px; color: var(--warn); min-height: 16px; line-height: 1.45;
+      font-size: 12px; color: var(--warn); min-height: 0; line-height: 1.45; flex-shrink: 0;
     }
+    .status-line:empty { display: none; }
 
-    /* Synced Lyrics Box */
+    /* Synced Lyrics Box (fills available vertical height cleanly on every screen) */
     .lyrics-box {
-      position: relative; height: 340px; overflow-y: auto;
-      padding: 120px 8px; text-align: center; scrollbar-width: none;
+      position: relative; flex: 1; min-height: 220px;
+      height: clamp(260px, calc(100dvh - 410px), 540px);
+      overflow-y: auto; padding: 110px 8px; text-align: center; scrollbar-width: none;
       overscroll-behavior: contain;
-      -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
-      mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
+      -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 16%, #000 84%, transparent 100%);
+      mask-image: linear-gradient(180deg, transparent 0%, #000 16%, #000 84%, transparent 100%);
     }
-    @media (min-width: 920px) { .lyrics-box { height: min(410px, calc(100vh - 430px)); min-height: 220px; } }
+    @media (min-width: 920px) { .lyrics-box { height: auto; min-height: 0; padding: 140px 14px; } }
     .lyrics-box::-webkit-scrollbar { display: none; }
     .lrc-line {
       padding: 8px 10px; border-radius: 12px; cursor: pointer;
       color: var(--faint); transition: color 0.25s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .lrc-line:hover { color: var(--muted); background: var(--panel-hover); }
-    .lrc-main { font-size: 14.5px; font-weight: 500; line-height: 1.5; }
+    @media (hover: hover) { .lrc-line:hover { color: var(--muted); background: var(--panel-hover); } }
+    .lrc-main { font-size: 14.5px; font-weight: 500; line-height: 1.52; }
     .lrc-trans { font-size: 12px; margin-top: 2px; opacity: 0.8; }
     .lrc-line.active { color: var(--text); transform: scale(1.03); }
     .lrc-line.active .lrc-main { font-size: 17px; font-weight: 800; color: var(--accent); }
+    @media (min-width: 1360px) {
+      .lrc-main { font-size: 15.5px; }
+      .lrc-line.active .lrc-main { font-size: 19px; }
+    }
 
     .queue-box {
       display: none; flex-direction: column; gap: 4px;
-      max-height: 360px; overflow-y: auto;
+      flex: 1; min-height: 200px; max-height: calc(100dvh - 380px); overflow-y: auto;
     }
+    @media (min-width: 920px) { .queue-box { max-height: none; min-height: 0; } }
     .queue-box.show { display: flex; }
 
-    /* Sticky Bottom Player Bar */
+    /* Adaptive Bottom Player Bar */
     .player-bar {
       position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
-      padding: 10px 14px max(12px, env(safe-area-inset-bottom));
+      padding: 8px max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
       background: color-mix(in srgb, var(--panel-solid) 90%, transparent);
       backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px);
       border-top: 1px solid var(--border);
       box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.22);
     }
+    /* Slim top progress line visible in compact mobile browse mode */
+    .bar-mini-progress {
+      position: absolute; left: 0; right: 0; top: 0; height: 2.5px;
+      background: var(--input-bg); overflow: hidden; display: none;
+    }
+    .bar-mini-progress > i {
+      display: block; height: 100%; width: var(--pct); background: var(--accent);
+      transition: width 0.1s linear;
+    }
     .bar-inner {
-      max-width: 1240px; margin: 0 auto;
-      display: grid; grid-template-columns: 1fr auto; gap: 8px 14px; align-items: center;
+      max-width: 1440px; margin: 0 auto;
+      display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: center;
     }
-    @media (min-width: 780px) {
-      .bar-inner { grid-template-columns: 240px 1fr 190px; }
-    }
-    .bar-track {
-      display: flex; align-items: center; gap: 10px; min-width: 0; cursor: pointer;
-    }
+    .bar-track { display: flex; align-items: center; gap: 10px; min-width: 0; cursor: pointer; }
     .bar-cover {
       width: 44px; height: 44px; border-radius: 10px; overflow: hidden; flex-shrink: 0;
       background: linear-gradient(135deg, #27533E, #121E18);
@@ -430,23 +495,20 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
     .bar-title { font-size: 13.5px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .bar-artist { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-    .bar-center {
-      grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px;
-    }
-    @media (min-width: 780px) { .bar-center { grid-column: auto; } }
-    .bar-controls { display: flex; align-items: center; justify-content: center; gap: 14px; }
+    .bar-center { display: flex; flex-direction: column; gap: 5px; }
+    .bar-controls { display: flex; align-items: center; justify-content: center; gap: 10px; }
     .ctrl-btn {
-      width: 34px; height: 34px; border-radius: 50%; border: none;
+      width: 36px; height: 36px; border-radius: 50%; border: none;
       background: transparent; color: var(--text); cursor: pointer;
       display: inline-flex; align-items: center; justify-content: center;
       transition: background 0.14s ease, transform 0.14s ease;
     }
-    .ctrl-btn:hover { background: var(--input-bg); }
-    .ctrl-btn:active { transform: scale(0.9); }
+    @media (hover: hover) { .ctrl-btn:hover { background: var(--input-bg); } }
+    .ctrl-btn:active { transform: scale(0.9); background: var(--input-bg); }
     .ctrl-play {
       width: 42px; height: 42px; border-radius: 50%; border: none;
       background: var(--accent); color: var(--accent-ink); cursor: pointer;
-      display: inline-flex; align-items: center; justify-content: center;
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
       box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 30%, transparent);
     }
     .ctrl-play svg { width: 20px; height: 20px; }
@@ -460,15 +522,61 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
       background: linear-gradient(90deg, var(--accent) var(--pct), var(--input-bg) var(--pct));
     }
     .seek::-webkit-slider-thumb {
-      -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%;
+      -webkit-appearance: none; width: 13px; height: 13px; border-radius: 50%;
+      background: #FFF; border: 2px solid var(--accent);
+    }
+    .seek::-moz-range-thumb {
+      width: 13px; height: 13px; border-radius: 50%;
       background: #FFF; border: 2px solid var(--accent);
     }
 
-    .bar-right { display: none; align-items: center; justify-content: flex-end; gap: 8px; }
-    @media (min-width: 780px) { .bar-right { display: flex; } }
-    .vol-range { width: 84px; accent-color: var(--accent); cursor: pointer; }
+    .bar-right { display: none; align-items: center; justify-content: flex-end; gap: 6px; }
+    .vol-range { width: 90px; accent-color: var(--accent); cursor: pointer; }
+    .kbd-hint {
+      font-size: 10.5px; color: var(--faint); padding: 2px 6px; border-radius: 6px;
+      border: 1px solid var(--border); display: none;
+    }
 
-    /* Modal Backdrop & Sheet */
+    /* Mobile (< 768px): Compact 1-row mini bar in Search view, expanded scrubber in Now view */
+    @media (max-width: 767px) {
+      body[data-view="search"] .bar-mini-progress { display: block; }
+      body[data-view="search"] .bar-center .scrub-row,
+      body[data-view="search"] #modeBtn { display: none; }
+      body[data-view="search"] .bar-controls { gap: 2px; }
+      body[data-view="search"] .ctrl-btn { width: 34px; height: 34px; }
+      body[data-view="search"] .ctrl-play { width: 38px; height: 38px; }
+
+      body[data-view="now"] .bar-track { display: none; }
+      body[data-view="now"] .bar-inner { grid-template-columns: 1fr; }
+      body[data-view="now"] .bar-center { width: 100%; }
+      body[data-view="now"] .bar-controls { gap: 18px; }
+    }
+
+    /* Tablet & Desktop (>= 768px): Balanced 3-column bar */
+    @media (min-width: 768px) {
+      .player-bar { height: var(--bar-h); display: flex; align-items: center; padding-top: 0; padding-bottom: 0; }
+      .bar-inner { width: 100%; grid-template-columns: minmax(190px, 270px) minmax(0, 1fr) minmax(150px, 220px); gap: 16px; }
+      .bar-right { display: flex; }
+      .bar-controls { gap: 14px; }
+    }
+    @media (min-width: 1200px) { .kbd-hint { display: inline-block; } }
+
+    /* iOS Safari anti-zoom: inputs must be >= 16px on touch phones */
+    @media (max-width: 767px) {
+      .search-input, .field { font-size: 16px; }
+    }
+
+    /* Landscape Mobile Adaptation (short height screens) */
+    @media (max-height: 520px) and (orientation: landscape) {
+      :root { --topbar-h: 48px; }
+      .topbar { padding-top: 6px; padding-bottom: 6px; }
+      .mobile-tabs { padding-top: 5px; padding-bottom: 5px; }
+      .m-tab { height: 30px; font-size: 12px; }
+      .now-cover { width: 56px; height: 56px; border-radius: 12px; }
+      .lyrics-box { height: calc(100dvh - 250px); padding: 60px 8px; }
+    }
+
+    /* Modal Backdrop & Adaptive Sheet (Bottom Sheet on Phone, Dialog on Tablet/Desktop) */
     .modal-bg {
       position: fixed; inset: 0; z-index: 80; display: none;
       align-items: center; justify-content: center; padding: 16px;
@@ -476,15 +584,34 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
     }
     .modal-bg.open { display: flex; }
     .modal {
-      width: 100%; max-width: 560px; max-height: 88vh; overflow-y: auto;
+      width: 100%; max-width: 560px; max-height: 88dvh; overflow-y: auto;
       background: var(--panel-solid); border: 1px solid var(--border); border-radius: 24px;
       padding: 20px; box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
       display: flex; flex-direction: column; gap: 14px;
+      animation: modalPop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
     }
+    .sheet-handle {
+      width: 38px; height: 4px; border-radius: 999px; background: var(--border);
+      margin: -6px auto 2px; display: none; flex-shrink: 0;
+    }
+    @keyframes modalPop { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
+    @keyframes sheetUp { from { transform: translateY(36px); opacity: 0.7; } to { transform: translateY(0); opacity: 1; } }
+
+    @media (max-width: 639px) {
+      .modal-bg { align-items: flex-end; padding: 0; }
+      .modal {
+        max-width: 100%; max-height: 90dvh;
+        border-radius: 24px 24px 0 0; border-bottom: none;
+        padding: 16px 16px max(22px, env(safe-area-inset-bottom));
+        animation: sheetUp 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .sheet-handle { display: block; }
+    }
+
     .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
     .modal-title { font-size: 17px; font-weight: 800; }
     .close-x {
-      width: 32px; height: 32px; border-radius: 50%; border: none;
+      width: 34px; height: 34px; border-radius: 50%; border: none;
       background: var(--input-bg); color: var(--text); font-size: 18px; cursor: pointer;
     }
 
@@ -503,7 +630,7 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
 
     .import-tabs { display: flex; gap: 6px; }
     .imp-tab {
-      flex: 1; padding: 8px; border-radius: 10px; border: 1px solid var(--border);
+      flex: 1; padding: 8px 6px; border-radius: 10px; border: 1px solid var(--border);
       background: var(--input-bg); color: var(--muted); font-size: 12.5px; font-weight: 700; cursor: pointer;
     }
     .imp-tab.active { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
@@ -521,10 +648,10 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
     .src-list { display: flex; flex-direction: column; gap: 8px; }
     .src-item {
       padding: 11px 13px; border-radius: 14px; border: 1px solid var(--border); background: var(--input-bg);
-      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
     }
     .src-item.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
-    .src-meta { min-width: 0; flex: 1; }
+    .src-meta { min-width: 140px; flex: 1; }
     .src-name { font-size: 13.5px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .src-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .src-btns { display: flex; gap: 6px; flex-shrink: 0; }
@@ -535,17 +662,19 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
     }
 
     .toast {
-      position: fixed; left: 50%; bottom: max(106px, calc(env(safe-area-inset-bottom) + 96px));
+      position: fixed; left: 50%; bottom: max(96px, calc(env(safe-area-inset-bottom) + 88px));
       transform: translateX(-50%) translateY(14px); opacity: 0; pointer-events: none; z-index: 120;
-      padding: 9px 18px; border-radius: 999px;
+      padding: 9px 18px; border-radius: 999px; max-width: calc(100vw - 32px);
       background: rgba(18, 28, 23, 0.94); color: #F2F7F4; font-size: 13px; font-weight: 600;
       border: 1px solid rgba(169, 239, 173, 0.35); box-shadow: 0 10px 28px rgba(0,0,0,0.42);
-      transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1); text-align: center;
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   </style>
 </head>
-<body>
+<body data-view="search">
+  <div class="bg-layer"><img id="ambientBg" alt="" /></div>
+
   <header class="topbar">
     <a class="brand" href="/">
       <span class="brand-dot">
@@ -559,20 +688,16 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
         <span class="dot" id="lxDot"></span>
         <span class="lbl" id="lxPillText">导入 LX 音源</span>
       </button>
-      <button id="themeBtn" class="icon-pill" type="button" aria-label="切换明暗主题" title="切换浅色 / 深色主题">
-        <svg id="themeIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/>
-          <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
-          <line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/>
-          <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
-        </svg>
-      </button>
+      <button id="themeBtn" class="icon-pill" type="button" aria-label="切换明暗主题" title="切换浅色 / 深色主题"></button>
     </div>
   </header>
 
   <nav class="mobile-tabs">
     <button class="m-tab active" data-view="search" type="button">搜索与热榜</button>
-    <button class="m-tab" data-view="now" type="button">歌词与队列</button>
+    <button class="m-tab" id="mTabNow" data-view="now" type="button">
+      <span>正在播放</span>
+      <span class="m-tab-dot"></span>
+    </button>
   </nav>
 
   <main class="workspace" id="workspace" data-view="search">
@@ -591,47 +716,49 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
           <span class="search-ico">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
           </span>
-          <input id="searchInput" class="search-input" type="search" placeholder="搜索歌名、歌手或专辑（官方实时搜索）…" autocomplete="off" />
+          <input id="searchInput" class="search-input" type="search" placeholder="搜索歌名、歌手或专辑…" autocomplete="off" />
           <button id="clearSearchBtn" class="clear-btn" type="button" aria-label="清空">✕</button>
         </div>
         <button id="searchBtn" class="search-go" type="button">搜索</button>
       </div>
 
       <div class="notice-banner" id="lxHintBanner">
-        <span>未配置 LX 自定义音源时将尝试使用备用线路；导入你的 LX .js 音源可解锁全平台无损音质。</span>
+        <span>未配置 LX 自定义音源时将尝试使用备用线路；导入 LX .js 音源可解锁全平台无损音质。</span>
         <button id="bannerImportBtn" type="button">导入音源</button>
       </div>
 
-      <!-- Discovery (History + Hot Search) -->
-      <div id="discoveryPane">
-        <div id="historySection" style="display:none;">
+      <div class="left-scroll">
+        <!-- Discovery (History + Hot Search) -->
+        <div id="discoveryPane">
+          <div id="historySection" style="display:none;">
+            <div class="section-head">
+              <span class="section-title">搜索历史</span>
+              <button id="clearHistoryBtn" class="text-btn" type="button">清空</button>
+            </div>
+            <div class="chips" id="historyChips"></div>
+          </div>
+
+          <div class="hot-grid">
+            <div class="hot-box">
+              <div class="hot-box-title">网易云热搜榜</div>
+              <div class="hot-list" id="hotWy"><div class="empty-state" style="padding:18px 0;">加载中…</div></div>
+            </div>
+            <div class="hot-box">
+              <div class="hot-box-title">QQ音乐热搜榜</div>
+              <div class="hot-list" id="hotTx"><div class="empty-state" style="padding:18px 0;">加载中…</div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Search Results -->
+        <div id="resultsPane" style="display:none;">
           <div class="section-head">
-            <span class="section-title">搜索历史</span>
-            <button id="clearHistoryBtn" class="text-btn" type="button">清空</button>
+            <span class="section-title" id="resultsTitle">搜索结果</span>
+            <button id="backDiscoveryBtn" class="text-btn" type="button">返回热搜</button>
           </div>
-          <div class="chips" id="historyChips"></div>
+          <div class="track-list" id="trackList"></div>
+          <button id="loadMoreBtn" class="load-more-btn" type="button" style="display:none;">加载更多歌曲</button>
         </div>
-
-        <div class="hot-grid">
-          <div class="hot-box">
-            <div class="hot-box-title">网易云热搜榜</div>
-            <div class="hot-list" id="hotWy"><div class="empty-state" style="padding:18px 0;">加载中…</div></div>
-          </div>
-          <div class="hot-box">
-            <div class="hot-box-title">QQ音乐热搜榜</div>
-            <div class="hot-list" id="hotTx"><div class="empty-state" style="padding:18px 0;">加载中…</div></div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Search Results -->
-      <div id="resultsPane" style="display:none;">
-        <div class="section-head">
-          <span class="section-title" id="resultsTitle">搜索结果</span>
-          <button id="backDiscoveryBtn" class="text-btn" type="button">返回热搜</button>
-        </div>
-        <div class="track-list" id="trackList"></div>
-        <button id="loadMoreBtn" class="load-more-btn" type="button" style="display:none;">加载更多歌曲</button>
       </div>
     </section>
 
@@ -651,7 +778,7 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
         </div>
         <div class="now-meta">
           <div class="now-title" id="nowTitle">等待播放歌曲</div>
-          <div class="now-artist" id="nowArtist">从左侧搜索并点击任意歌曲开始试听</div>
+          <div class="now-artist" id="nowArtist">搜索并点击任意歌曲开始试听</div>
           <div class="now-badges" id="nowBadges"></div>
         </div>
       </div>
@@ -679,10 +806,11 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
     </section>
   </main>
 
-  <!-- Sticky Bottom Player Bar -->
-  <footer class="player-bar">
+  <!-- Adaptive Sticky Bottom Player Bar -->
+  <footer class="player-bar" id="playerBar">
+    <div class="bar-mini-progress"><i></i></div>
     <div class="bar-inner">
-      <div class="bar-track" id="barTrack">
+      <div class="bar-track" id="barTrack" title="点击展开歌词与队列">
         <div class="bar-cover" id="barCover">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>
         </div>
@@ -715,15 +843,19 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
       </div>
 
       <div class="bar-right">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+        <span class="kbd-hint" title="Space 播放/暂停 · ←/→ 快进退 · / 搜索">Space</span>
+        <button id="muteBtn" class="ctrl-btn" type="button" aria-label="静音或取消静音" title="静音">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+        </button>
         <input id="volBar" class="vol-range" type="range" min="0" max="100" value="90" aria-label="音量" />
       </div>
     </div>
   </footer>
 
-  <!-- LX Source Manager Modal -->
+  <!-- LX Source Manager Modal / Mobile Bottom Sheet -->
   <div class="modal-bg" id="lxModal">
     <div class="modal" role="dialog" aria-modal="true" aria-label="LX 音源管理">
+      <div class="sheet-handle"></div>
       <div class="modal-head">
         <div class="modal-title">LX Music 自定义音源管理</div>
         <button class="close-x" id="closeLxBtn" type="button" aria-label="关闭">×</button>
@@ -740,7 +872,7 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
             <button class="btn-sm" id="disableLxBtn" type="button">停用</button>
           </div>
         </div>
-        <div class="status-msg" id="modalStatusMsg">导入的 LX 脚本仅保存在你的浏览器本地 localStorage，并在隔离沙箱内运行，同时可用于修复已失效的歌曲分享页。</div>
+        <div class="status-msg" id="modalStatusMsg">导入的 LX 脚本仅保存在你的浏览器本地 localStorage，并在隔离沙箱内运行。</div>
       </div>
 
       <div class="import-tabs">
@@ -786,14 +918,15 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
     </div>
   </div>
 
-  <!-- Share Link Result Modal -->
+  <!-- Share Link Result Modal / Mobile Bottom Sheet -->
   <div class="modal-bg" id="shareModal">
     <div class="modal" role="dialog" aria-modal="true" aria-label="声屿分享链接">
+      <div class="sheet-handle"></div>
       <div class="modal-head">
         <div class="modal-title">声屿分享页已生成</div>
         <button class="close-x" id="closeShareBtn" type="button" aria-label="关闭">×</button>
       </div>
-      <div class="status-msg" id="shareModalDesc">任何人在手机或电脑打开下方链接即可收听（若日后音频链接失效，也可在分享页使用 LX 音源或手动直链重新补充）。</div>
+      <div class="status-msg" id="shareModalDesc">任何人在手机或电脑打开下方链接即可收听，音频过期时点击播放将自动无感续链。</div>
       <div class="share-link-box" id="shareLinkBox"></div>
       <div style="display:flex;gap:10px;">
         <button class="search-go" id="copyShareUrlBtn" type="button" style="flex:1;">复制分享链接</button>
@@ -818,6 +951,12 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
 
       var audio = document.getElementById('audioEl');
       var workspace = document.getElementById('workspace');
+      var playerBar = document.getElementById('playerBar');
+      var ambientBg = document.getElementById('ambientBg');
+      var themeColorMeta = document.getElementById('themeColorMeta');
+      var themeBtn = document.getElementById('themeBtn');
+      var mTabNow = document.getElementById('mTabNow');
+
       var searchInput = document.getElementById('searchInput');
       var clearSearchBtn = document.getElementById('clearSearchBtn');
       var searchBtn = document.getElementById('searchBtn');
@@ -859,6 +998,7 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
       var curTime = document.getElementById('curTime');
       var durTime = document.getElementById('durTime');
       var volBar = document.getElementById('volBar');
+      var muteBtn = document.getElementById('muteBtn');
 
       var lxDot = document.getElementById('lxDot');
       var lxPillText = document.getElementById('lxPillText');
@@ -881,6 +1021,10 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
       var SVG_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4.4" height="15" rx="2.2"/><rect x="13.6" y="4.5" width="4.4" height="15" rx="2.2"/></svg>';
       var SVG_SPIN = '<svg class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.22-8.56"/></svg>';
       var SVG_NOTE = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>';
+      var SVG_SUN = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
+      var SVG_MOON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+      var SVG_VOL_ON = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>';
+      var SVG_VOL_OFF = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
 
       var state = {
         platform: 'wy',
@@ -890,7 +1034,7 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
         results: [],
         queue: [],
         queueIdx: -1,
-        playMode: 'list', // list | single | shuffle
+        playMode: 'list',
         quality: localStorage.getItem(STORAGE_QUALITY) || '320k',
         currentTrack: null,
         currentResolvedAudioUrl: '',
@@ -903,17 +1047,20 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
         dragging: false,
         userManualScrollUntil: 0,
         rafId: 0,
-        playTokenSeq: 0
+        playTokenSeq: 0,
+        lastVolume: 0.9
       };
 
       // ==================== Theme ====================
       function applyTheme(t) {
         var mode = t === 'light' ? 'light' : 'dark';
         document.documentElement.setAttribute('data-theme', mode);
+        themeBtn.innerHTML = mode === 'light' ? SVG_MOON : SVG_SUN;
+        if (themeColorMeta) themeColorMeta.setAttribute('content', mode === 'light' ? '#F3F7F4' : '#0B110E');
         try { localStorage.setItem(STORAGE_THEME, mode); } catch (_) {}
       }
       applyTheme(localStorage.getItem(STORAGE_THEME) || (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'));
-      document.getElementById('themeBtn').addEventListener('click', function () {
+      themeBtn.addEventListener('click', function () {
         applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
       });
 
@@ -934,8 +1081,10 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
 
       function setScrubVisual(permille) {
         var c = Math.max(0, Math.min(1000, permille));
+        var pct = (c / 10).toFixed(2) + '%';
         seekBar.value = String(Math.round(c));
-        seekBar.style.setProperty('--pct', (c / 10).toFixed(2) + '%');
+        seekBar.style.setProperty('--pct', pct);
+        playerBar.style.setProperty('--pct', pct);
       }
 
       function setPlayBtn(st) {
@@ -962,20 +1111,31 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
         return t ? (t.platform + ':' + (t.songmid || t.hash || t.id)) : '';
       }
 
+      function setMobileView(v) {
+        var mode = v === 'now' ? 'now' : 'search';
+        workspace.setAttribute('data-view', mode);
+        document.body.setAttribute('data-view', mode);
+        document.querySelectorAll('.m-tab').forEach(function (b) {
+          b.classList.toggle('active', b.getAttribute('data-view') === mode);
+        });
+        if (mode === 'now' && state.activeLrcIdx >= 0 && lyricsBox.children[state.activeLrcIdx]) {
+          setTimeout(function () { centerLyric(lyricsBox.children[state.activeLrcIdx], false); }, 60);
+        }
+      }
+
+      function lockBodyScroll(locked) {
+        document.body.style.overflow = locked ? 'hidden' : '';
+      }
+
       // ==================== Mobile Tabs & Right Panel Switch ====================
       document.querySelectorAll('.m-tab').forEach(function (btn) {
         btn.addEventListener('click', function () {
-          var v = btn.getAttribute('data-view');
-          workspace.setAttribute('data-view', v);
-          document.querySelectorAll('.m-tab').forEach(function (b) { b.classList.toggle('active', b === btn); });
+          setMobileView(btn.getAttribute('data-view'));
         });
       });
       barTrack.addEventListener('click', function () {
         if (window.innerWidth < 920) {
-          workspace.setAttribute('data-view', 'now');
-          document.querySelectorAll('.m-tab').forEach(function (b) {
-            b.classList.toggle('active', b.getAttribute('data-view') === 'now');
-          });
+          setMobileView(workspace.getAttribute('data-view') === 'now' ? 'search' : 'now');
         }
       });
 
@@ -1043,7 +1203,7 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
         } else {
           lxPillText.textContent = '导入 LX 音源';
           modalStatusTitle.textContent = '未启用 LX 音源';
-          modalStatusMsg.textContent = '导入的 LX 脚本仅保存在你的浏览器本地 localStorage，并在隔离沙箱内运行，同时可用于修复已失效的歌曲分享页。';
+          modalStatusMsg.textContent = '导入的 LX 脚本仅保存在你的浏览器本地 localStorage，并在隔离沙箱内运行。';
           lxHintBanner.style.display = 'flex';
         }
         renderSavedSources();
@@ -1141,6 +1301,12 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
         renderSavedSources();
         refreshCloudInfo();
         lxModal.classList.add('open');
+        lockBodyScroll(true);
+      }
+      function closeAllModals() {
+        lxModal.classList.remove('open');
+        shareModal.classList.remove('open');
+        lockBodyScroll(false);
       }
 
       function fmtCloudTime(ts) {
@@ -1217,10 +1383,11 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
         var savedSessionPwd = sessionStorage.getItem('soundisle_admin_pwd');
         if (savedSessionPwd) cloudAdminPwdInput.value = savedSessionPwd;
       } catch (_) {}
+
       document.getElementById('openLxBtn').addEventListener('click', openLxModal);
       document.getElementById('bannerImportBtn').addEventListener('click', openLxModal);
-      document.getElementById('closeLxBtn').addEventListener('click', function () { lxModal.classList.remove('open'); });
-      lxModal.addEventListener('click', function (ev) { if (ev.target === lxModal) lxModal.classList.remove('open'); });
+      document.getElementById('closeLxBtn').addEventListener('click', closeAllModals);
+      lxModal.addEventListener('click', function (ev) { if (ev.target === lxModal) closeAllModals(); });
 
       document.querySelectorAll('.imp-tab').forEach(function (tab) {
         tab.addEventListener('click', function () {
@@ -1430,7 +1597,11 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
       });
       searchBtn.addEventListener('click', function () { triggerSearch(searchInput.value); });
       searchInput.addEventListener('keydown', function (ev) {
-        if (ev.key === 'Enter') { ev.preventDefault(); triggerSearch(searchInput.value); }
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          searchInput.blur();
+          triggerSearch(searchInput.value);
+        }
       });
       loadMoreBtn.addEventListener('click', function () {
         if (!state.searching && state.query) runSearch(state.query, state.page + 1, true);
@@ -1688,6 +1859,7 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
       function centerLyric(el, smooth) {
         if (!el) return;
         var boxRect = lyricsBox.getBoundingClientRect();
+        if (boxRect.height <= 0) return;
         var elRect = el.getBoundingClientRect();
         var top = lyricsBox.scrollTop + (elRect.top - boxRect.top) - (boxRect.height / 2) + (elRect.height / 2);
         lyricsBox.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' });
@@ -1731,6 +1903,16 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
       }
 
       // ==================== Playback Engine ====================
+      function updateAmbientBackdrop(coverUrl) {
+        if (!ambientBg) return;
+        if (coverUrl) {
+          ambientBg.src = coverUrl;
+          ambientBg.classList.add('visible');
+        } else {
+          ambientBg.classList.remove('visible');
+        }
+      }
+
       function updateNowHeader(track, sourceLabelText, qualityText) {
         nowTitle.textContent = track.title;
         nowArtist.textContent = track.artist + (track.album ? ' · ' + track.album : '');
@@ -1738,6 +1920,8 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
         barArtist.textContent = track.artist;
         setCoverEl(nowCover, track.coverUrl, track.title);
         setCoverEl(barCover, track.coverUrl, track.title);
+        updateAmbientBackdrop(track.coverUrl);
+        mTabNow.classList.add('has-track');
         nowBadges.innerHTML = '';
         var pBadge = document.createElement('span');
         pBadge.className = 'badge';
@@ -1845,7 +2029,7 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
         }).catch(function () {
           if (myToken === state.playTokenSeq) {
             setPlayBtn('paused');
-            statusLine.textContent = '浏览器阻止自动播放或音频流不可用，请点击播放键或切换 LX 音源';
+            statusLine.textContent = '浏览器阻止自动播放或音频流不可用，请点击播放键重试';
           }
         });
       }
@@ -1876,7 +2060,7 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
         }
       }
 
-      playBtn.addEventListener('click', function () {
+      function togglePlayPause() {
         if (!audio.src) {
           if (state.results.length > 0) {
             state.queue = state.results.slice();
@@ -1889,7 +2073,9 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
         }
         if (audio.paused) audio.play().catch(function () {});
         else audio.pause();
-      });
+      }
+
+      playBtn.addEventListener('click', togglePlayPause);
       prevBtn.addEventListener('click', function () { stepTrack(-1); });
       nextBtn.addEventListener('click', function () { stepTrack(1); });
 
@@ -1905,10 +2091,31 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
         showToast('已切换：' + MODE_ICONS[state.playMode].title);
       });
 
+      function syncVolumeUi() {
+        var v = audio.muted ? 0 : audio.volume;
+        volBar.value = String(Math.round(v * 100));
+        muteBtn.innerHTML = v <= 0.001 ? SVG_VOL_OFF : SVG_VOL_ON;
+      }
       audio.volume = 0.9;
+      syncVolumeUi();
       volBar.addEventListener('input', function () {
-        audio.volume = Math.max(0, Math.min(1, Number(volBar.value) / 100));
+        var v = Math.max(0, Math.min(1, Number(volBar.value) / 100));
+        audio.muted = v <= 0.001;
+        audio.volume = v;
+        if (v > 0.01) state.lastVolume = v;
+        syncVolumeUi();
       });
+      muteBtn.addEventListener('click', function () {
+        if (audio.muted || audio.volume <= 0.001) {
+          audio.muted = false;
+          audio.volume = state.lastVolume || 0.9;
+        } else {
+          state.lastVolume = audio.volume;
+          audio.muted = true;
+        }
+        syncVolumeUi();
+      });
+
       audio.addEventListener('waiting', function () { setPlayBtn('loading'); });
       audio.addEventListener('playing', function () {
         setPlayBtn('playing');
@@ -1960,6 +2167,57 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
         }
       });
 
+      // ==================== Desktop Keyboard Shortcuts ====================
+      document.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape') {
+          closeAllModals();
+          return;
+        }
+        var tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toLowerCase() : '';
+        var typing = tag === 'input' || tag === 'textarea' || tag === 'select';
+        if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') {
+          ev.preventDefault();
+          setMobileView('search');
+          searchInput.focus();
+          searchInput.select();
+          return;
+        }
+        if (typing) return;
+        if (ev.key === '/') {
+          ev.preventDefault();
+          setMobileView('search');
+          searchInput.focus();
+        } else if (ev.code === 'Space') {
+          ev.preventDefault();
+          togglePlayPause();
+        } else if (ev.key === 'ArrowRight') {
+          if (ev.ctrlKey || ev.metaKey) { ev.preventDefault(); stepTrack(1); }
+          else if (audio.src && isFinite(audio.duration)) {
+            ev.preventDefault();
+            audio.currentTime = Math.min(audio.duration, audio.currentTime + 5);
+            syncLyrics(audio.currentTime, true);
+          }
+        } else if (ev.key === 'ArrowLeft') {
+          if (ev.ctrlKey || ev.metaKey) { ev.preventDefault(); stepTrack(-1); }
+          else if (audio.src) {
+            ev.preventDefault();
+            audio.currentTime = Math.max(0, audio.currentTime - 5);
+            syncLyrics(audio.currentTime, true);
+          }
+        } else if (ev.key === 'ArrowUp') {
+          ev.preventDefault();
+          audio.muted = false;
+          audio.volume = Math.min(1, audio.volume + 0.05);
+          state.lastVolume = audio.volume;
+          syncVolumeUi();
+        } else if (ev.key === 'ArrowDown') {
+          ev.preventDefault();
+          audio.volume = Math.max(0, audio.volume - 0.05);
+          audio.muted = audio.volume <= 0.001;
+          syncVolumeUi();
+        }
+      });
+
       // ==================== One-Click Generate Share Page ====================
       async function createShareForTrack(track, audioUrl, quality) {
         if (!track) return;
@@ -2003,6 +2261,7 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
           shareLinkBox.textContent = json.shareUrl;
           openShareUrlBtn.href = json.shareUrl;
           shareModal.classList.add('open');
+          lockBodyScroll(true);
         } catch (e) {
           showToast((e && e.message) || '生成分享失败');
         }
@@ -2013,8 +2272,8 @@ export function renderWebPlayerHtml(baseUrl: string, repoUrl: string, backupAudi
           createShareForTrack(state.currentTrack, state.currentResolvedAudioUrl, state.currentResolvedQuality);
         }
       });
-      document.getElementById('closeShareBtn').addEventListener('click', function () { shareModal.classList.remove('open'); });
-      shareModal.addEventListener('click', function (ev) { if (ev.target === shareModal) shareModal.classList.remove('open'); });
+      document.getElementById('closeShareBtn').addEventListener('click', closeAllModals);
+      shareModal.addEventListener('click', function (ev) { if (ev.target === shareModal) closeAllModals(); });
       document.getElementById('copyShareUrlBtn').addEventListener('click', async function () {
         var text = shareLinkBox.textContent || '';
         try {
