@@ -661,7 +661,8 @@ export function renderSharePlayerHtml(
     }
 
     // ==================== Seamless Auto-Refresh on Play ====================
-    let refreshingAudio = false;
+    let activeRefreshPromise = null;
+    let inPlayFlow = false;
     let refreshedInThisTap = false;
     let streamBroken = !DATA.audioEndpoint;
     let userWantsPlay = false;
@@ -670,6 +671,9 @@ export function renderSharePlayerHtml(
       audio.src = DATA.audioEndpoint;
     }
     setupMediaSession();
+
+    // Silently prefetch KV default LX source metadata in background (JSON only; no sandbox iframe until needed)
+    const cloudPrefetchPromise = LX.syncFromCloud({ force: false }).catch(() => null);
 
     function pickDesiredQuality() {
       const q = String(DATA.quality || '').toLowerCase();
@@ -680,9 +684,8 @@ export function renderSharePlayerHtml(
     }
 
     async function pickBestLxSource() {
-      // Prefer synced cloud KV default source (also falls back to user local sources)
       try {
-        const syncRes = await LX.syncFromCloud({ force: false });
+        const syncRes = (await cloudPrefetchPromise) || (await LX.syncFromCloud({ force: false }));
         if (syncRes && syncRes.activeRecord) return syncRes.activeRecord;
         const cloudList = syncRes && syncRes.cloud && Array.isArray(syncRes.cloud.sources) ? syncRes.cloud.sources : [];
         if (cloudList.length > 0) {
@@ -697,103 +700,120 @@ export function renderSharePlayerHtml(
       return localList.find((x) => x.id === actId) || localList[0];
     }
 
-    async function seamlessRefreshAndPlay() {
-      if (refreshingAudio) return;
-      refreshingAudio = true;
+    function seamlessRefreshAndPlay() {
+      if (activeRefreshPromise) return activeRefreshPromise;
       refreshedInThisTap = true;
       setPlayBtnState('loading');
       statusNote.textContent = '正在获取音源…';
-      try {
-        const src = await pickBestLxSource();
-        if (!src) throw new Error('no_lx_source');
 
-        const st = await LX.loadScript(src);
-        if (st.state !== 'ready') throw new Error(st.message || 'init_failed');
-
-        const trackObj = {
-          id: DATA.songId || DATA.songmid || DATA.hash || DATA.copyrightId,
-          songmid: DATA.songmid || DATA.songId,
-          strMediaMid: DATA.songmid || DATA.songId,
-          albumMid: DATA.albumMid || '',
-          hash: DATA.hash || '',
-          copyrightId: DATA.copyrightId || '',
-          title: DATA.title,
-          artist: DATA.artist,
-          album: DATA.album,
-          platform: DATA.platform,
-          coverUrl: DATA.cover
-        };
-        const resolved = await LX.resolveTrackAudio(trackObj, pickDesiredQuality());
-
-        // Play immediately via signed streaming proxy (zero extra wait)
-        streamBroken = false;
-        audio.src = resolved.proxyUrl;
-        if (resolved.quality && qualityBadgeEl) {
-          qualityBadgeEl.textContent = resolved.quality;
-          qualityBadgeEl.style.display = 'inline-block';
-        }
-
-        // Silently refresh the KV share record in background so the next visitor plays directly
-        if (DATA.shareId && resolved.url) {
-          fetch('/api/share/' + encodeURIComponent(DATA.shareId) + '/audio', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ audioUrl: resolved.url, quality: resolved.quality || '' })
-          }).catch(() => {});
-        }
-
+      const job = (async () => {
         try {
-          await audio.play();
-          statusNote.textContent = '';
-        } catch (playErr) {
-          setPlayBtnState('paused');
-          if (playErr && playErr.name === 'NotAllowedError') {
-            statusNote.textContent = '音源已就绪，请再轻触一次播放键';
-          } else {
-            statusNote.textContent = '可点击下方前往 ' + DATA.platformName + ' 收听';
+          const src = await pickBestLxSource();
+          if (!src) throw new Error('no_lx_source');
+
+          const st = await LX.loadScript(src);
+          if (st.state !== 'ready') throw new Error(st.message || 'init_failed');
+
+          const trackObj = {
+            id: DATA.songId || DATA.songmid || DATA.hash || DATA.copyrightId,
+            songmid: DATA.songmid || DATA.songId,
+            strMediaMid: DATA.songmid || DATA.songId,
+            albumMid: DATA.albumMid || '',
+            hash: DATA.hash || '',
+            copyrightId: DATA.copyrightId || '',
+            title: DATA.title,
+            artist: DATA.artist,
+            album: DATA.album,
+            platform: DATA.platform,
+            coverUrl: DATA.cover
+          };
+          const resolved = await LX.resolveTrackAudio(trackObj, pickDesiredQuality());
+
+          // Reset media element cleanly and play immediately via signed streaming proxy
+          streamBroken = false;
+          audio.src = resolved.proxyUrl;
+          audio.load();
+          if (resolved.quality && qualityBadgeEl) {
+            qualityBadgeEl.textContent = resolved.quality;
+            qualityBadgeEl.style.display = 'inline-block';
           }
+
+          // Silently refresh the KV share record in background so the next visitor plays directly
+          if (DATA.shareId && resolved.url) {
+            fetch('/api/share/' + encodeURIComponent(DATA.shareId) + '/audio', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ audioUrl: resolved.url, quality: resolved.quality || '' })
+            }).catch(() => {});
+          }
+
+          try {
+            await audio.play();
+            statusNote.textContent = '';
+          } catch (playErr) {
+            setPlayBtnState('paused');
+            if (playErr && playErr.name === 'NotAllowedError') {
+              statusNote.textContent = '音源已就绪，请再轻触一次播放键';
+            } else {
+              statusNote.textContent = '暂无法获取在线音频，可点击下方前往 ' + DATA.platformName + ' 收听';
+            }
+          }
+        } catch {
+          setPlayBtnState('paused');
+          statusNote.textContent = '暂无法获取在线音频，可点击下方前往 ' + DATA.platformName + ' 收听';
+        } finally {
+          activeRefreshPromise = null;
         }
-      } catch {
-        setPlayBtnState('paused');
-        statusNote.textContent = '暂无法获取在线音频，可点击下方前往 ' + DATA.platformName + ' 收听';
-      } finally {
-        refreshingAudio = false;
-      }
+      })();
+
+      activeRefreshPromise = job;
+      return job;
     }
 
     async function startOrResumePlayback() {
-      if (refreshingAudio) return;
+      if (activeRefreshPromise) {
+        await activeRefreshPromise;
+        return;
+      }
+      if (inPlayFlow) return;
+      inPlayFlow = true;
       userWantsPlay = true;
       refreshedInThisTap = false;
 
-      if (streamBroken || !audio.src) {
-        await seamlessRefreshAndPlay();
-        return;
-      }
-
-      setPlayBtnState('loading');
-      statusNote.textContent = '正在缓冲音频…';
       try {
-        await audio.play();
-        statusNote.textContent = '';
-      } catch (err) {
-        if (err && err.name === 'NotAllowedError') {
-          setPlayBtnState('paused');
-          statusNote.textContent = '轻触播放键开始收听';
+        if (streamBroken || !audio.src) {
+          await seamlessRefreshAndPlay();
           return;
         }
-        streamBroken = true;
-        if (!refreshedInThisTap) {
-          await seamlessRefreshAndPlay();
-        } else {
-          setPlayBtnState('paused');
-          statusNote.textContent = '暂无法获取在线音频，可点击下方前往 ' + DATA.platformName + ' 收听';
+
+        setPlayBtnState('loading');
+        statusNote.textContent = '正在缓冲音频…';
+        try {
+          await audio.play();
+          statusNote.textContent = '';
+        } catch (err) {
+          if (err && err.name === 'NotAllowedError') {
+            setPlayBtnState('paused');
+            statusNote.textContent = '轻触播放键开始收听';
+            return;
+          }
+          streamBroken = true;
+          if (activeRefreshPromise) {
+            await activeRefreshPromise;
+          } else if (!refreshedInThisTap) {
+            await seamlessRefreshAndPlay();
+          } else {
+            setPlayBtnState('paused');
+            statusNote.textContent = '暂无法获取在线音频，可点击下方前往 ' + DATA.platformName + ' 收听';
+          }
         }
+      } finally {
+        inPlayFlow = false;
       }
     }
 
     playBtn.addEventListener('click', () => {
-      if (refreshingAudio) return;
+      if (activeRefreshPromise || inPlayFlow) return;
       if (audio.paused) {
         startOrResumePlayback();
       } else {
@@ -822,7 +842,7 @@ export function renderSharePlayerHtml(
       if (!rafId) rafId = requestAnimationFrame(tickLoop);
     });
     audio.addEventListener('pause', () => {
-      if (!refreshingAudio) setPlayBtnState('paused');
+      if (!activeRefreshPromise && !inPlayFlow) setPlayBtnState('paused');
       coverWrap.classList.remove('playing');
       if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
     });
@@ -844,9 +864,10 @@ export function renderSharePlayerHtml(
     audio.addEventListener('error', () => {
       streamBroken = true;
       coverWrap.classList.remove('playing');
-      if (userWantsPlay && !refreshingAudio && !refreshedInThisTap) {
+      // Only auto-recover from mid-playback drops; initial click failures are handled directly by startOrResumePlayback()
+      if (userWantsPlay && !inPlayFlow && !activeRefreshPromise && !refreshedInThisTap) {
         seamlessRefreshAndPlay();
-      } else if (!refreshingAudio) {
+      } else if (!activeRefreshPromise && !inPlayFlow) {
         setPlayBtnState('paused');
       }
     });
