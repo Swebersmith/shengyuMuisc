@@ -1,9 +1,11 @@
 /**
  * Share Player Page (/s/:id, /m/:platform/:id) & Landing Page (/) HTML renderers.
- * Preserves 100% of existing Share UI & WeChat anti-XSS security while adding:
- *   - Non-intrusive "补充音频 / LX 解析" recovery drawer when an audio stream expires or fails
- *   - Shared localStorage LX source integration (imports from /player work automatically here)
- *   - Manual audio link replacement + optional KV persistence (POST /api/share/:id/audio)
+ * Features:
+ *   - Clean, minimal UI (zero manual repair buttons or scary expired-link alerts)
+ *   - Strict WeChat anti-XSS security (no 'unsafe-eval' on share page, X-Frame-Options: DENY)
+ *   - Seamless auto-recovery on Play: if an audio stream expired, silently pulls the cloud KV
+ *     default LX source, resolves a fresh audio stream in the isolated /lx-sandbox iframe,
+ *     plays immediately, and silently refreshes /s/:id in SHARE_KV in the background.
  */
 
 import {
@@ -77,7 +79,6 @@ export function renderSharePlayerHtml(
     :root {
       --bg: #0B110E;
       --glass: rgba(20, 30, 25, 0.56);
-      --glass-strong: rgba(24, 36, 30, 0.86);
       --border: rgba(255, 255, 255, 0.11);
       --text: #F4F8F5;
       --muted: rgba(226, 238, 231, 0.62);
@@ -93,7 +94,7 @@ export function renderSharePlayerHtml(
       font-family: -apple-system, BlinkMacSystemFont, "HarmonyOS Sans SC", "SF Pro Display", "PingFang SC", "Microsoft YaHei", sans-serif;
       overflow-x: hidden;
     }
-    button, input, select { font-family: inherit; }
+    button, input { font-family: inherit; }
 
     /* Ambient Full-Bleed Blurred Artwork Backdrop */
     .backdrop {
@@ -164,7 +165,7 @@ export function renderSharePlayerHtml(
       box-shadow: 0 24px 64px rgba(0, 0, 0, 0.42);
     }
     .player-panel {
-      padding: 24px 22px 22px; display: flex; flex-direction: column; gap: 16px;
+      padding: 24px 22px 22px; display: flex; flex-direction: column; gap: 18px;
     }
     .lyrics-panel {
       padding: 18px 16px; display: flex; flex-direction: column; gap: 10px;
@@ -261,20 +262,7 @@ export function renderSharePlayerHtml(
     @keyframes spin { to { transform: rotate(360deg); } }
 
     .status-note {
-      text-align: center; font-size: 12px; color: #FFD3A8; min-height: 16px; line-height: 1.45;
-    }
-
-    /* Recovery Highlight Banner (shown when stream missing/expired) */
-    .repair-callout {
-      display: none; align-items: center; justify-content: space-between; gap: 10px;
-      padding: 10px 12px; border-radius: 16px;
-      background: rgba(255, 211, 168, 0.12); border: 1px solid rgba(255, 211, 168, 0.32);
-      font-size: 12px; color: #FFE3C2; line-height: 1.4;
-    }
-    .repair-callout.show { display: flex; }
-    .repair-callout button {
-      flex-shrink: 0; padding: 6px 12px; border-radius: 999px; border: none;
-      background: var(--accent); color: var(--dark); font-size: 11.5px; font-weight: 800; cursor: pointer;
+      text-align: center; font-size: 12px; color: var(--muted); min-height: 16px; line-height: 1.45;
     }
 
     /* Lyrics Panel */
@@ -323,68 +311,10 @@ export function renderSharePlayerHtml(
     .action-primary { background: var(--accent); color: var(--dark); }
     .action-secondary { background: rgba(255,255,255,0.10); color: var(--text); border: 1px solid rgba(255,255,255,0.08); }
 
-    .sub-actions {
-      display: flex; justify-content: center; gap: 14px; flex-wrap: wrap;
-    }
-    .sub-link-btn {
-      background: none; border: none; padding: 4px 6px; cursor: pointer;
-      color: var(--muted); font-size: 12px; font-weight: 600; text-decoration: none;
-      display: inline-flex; align-items: center; gap: 5px;
-    }
-    .sub-link-btn:hover { color: var(--accent); }
-
     .footer {
       text-align: center; font-size: 12px; color: var(--muted); padding-top: 4px; line-height: 1.7;
     }
     .footer a { color: var(--accent); text-decoration: none; font-weight: 600; }
-
-    /* Recovery Modal */
-    .modal-bg {
-      position: fixed; inset: 0; z-index: 90; display: none;
-      align-items: center; justify-content: center; padding: 16px;
-      background: rgba(0, 0, 0, 0.62); backdrop-filter: blur(8px);
-    }
-    .modal-bg.open { display: flex; }
-    .modal {
-      width: 100%; max-width: 480px; max-height: 86vh; overflow-y: auto;
-      background: #131D18; border: 1px solid rgba(255,255,255,0.12); border-radius: 24px;
-      padding: 20px; box-shadow: 0 28px 72px rgba(0,0,0,0.62);
-      display: flex; flex-direction: column; gap: 14px;
-    }
-    .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-    .modal-title { font-size: 16px; font-weight: 800; }
-    .close-x {
-      width: 32px; height: 32px; border-radius: 50%; border: none;
-      background: rgba(255,255,255,0.1); color: var(--text); font-size: 18px; cursor: pointer;
-    }
-    .rec-tabs { display: flex; gap: 6px; }
-    .rec-tab {
-      flex: 1; padding: 8px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1);
-      background: rgba(255,255,255,0.06); color: var(--muted); font-size: 12.5px; font-weight: 700; cursor: pointer;
-    }
-    .rec-tab.active { background: var(--accent); color: var(--dark); border-color: transparent; }
-    .rec-pane { display: none; flex-direction: column; gap: 10px; }
-    .rec-pane.active { display: flex; }
-    .field {
-      width: 100%; padding: 10px 12px; border-radius: 12px;
-      border: 1px solid rgba(255,255,255,0.13); background: rgba(255,255,255,0.06);
-      color: var(--text); font-size: 13px; outline: none;
-    }
-    .field:focus { border-color: var(--accent); }
-    .field option { background: #131D18; color: #F4F8F5; }
-    .check-row {
-      display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); cursor: pointer;
-    }
-    .rec-note { font-size: 12px; color: var(--muted); line-height: 1.5; }
-    .rec-status { font-size: 12px; color: #FFD3A8; min-height: 16px; line-height: 1.45; }
-    .rec-btn-row { display: flex; gap: 8px; }
-    .rec-btn {
-      flex: 1; height: 40px; border-radius: 12px; border: none; cursor: pointer;
-      font-size: 13px; font-weight: 800;
-    }
-    .rec-btn.primary { background: var(--accent); color: var(--dark); }
-    .rec-btn.secondary { background: rgba(255,255,255,0.1); color: var(--text); border: 1px solid rgba(255,255,255,0.1); }
-    .rec-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
     .toast {
       position: fixed; left: 50%; bottom: max(28px, env(safe-area-inset-bottom));
@@ -404,7 +334,7 @@ export function renderSharePlayerHtml(
 
   <main class="shell">
     <header class="topbar">
-      <a class="brand" href="/player" title="前往声屿Music Web LX 播放器">
+      <a class="brand" href="/player" title="前往声屿Music 网页版播放器">
         <span class="brand-dot">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/>
@@ -429,7 +359,7 @@ export function renderSharePlayerHtml(
           <div class="meta">
             <div class="title">${escapeHtml(data.title)}</div>
             <div class="artist">${escapeHtml(data.artist || '未知歌手')}${data.album ? ' · ' + escapeHtml(data.album) : ''}</div>
-            <div class="badges" id="badgesRow">
+            <div class="badges">
               ${qualityBadge ? `<span class="badge accent" id="qualityBadge">${escapeHtml(qualityBadge)}</span>` : '<span class="badge accent" id="qualityBadge" style="display:none;"></span>'}
               <span class="badge">${escapeHtml(platName)}官方元数据</span>
             </div>
@@ -466,11 +396,6 @@ export function renderSharePlayerHtml(
 
         <div class="status-note" id="statusNote"></div>
 
-        <div class="repair-callout" id="repairCallout">
-          <span>音频直链已失效？可用 LX 音源解析或手动补充新链接</span>
-          <button id="calloutRepairBtn" type="button">补充音频</button>
-        </div>
-
         <div class="actions">
           <a class="action-btn action-primary" href="${escapeHtml(officialUrl)}" target="_blank" rel="noopener noreferrer">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -485,17 +410,6 @@ export function renderSharePlayerHtml(
             <span>复制链接</span>
           </button>
         </div>
-
-        <div class="sub-actions">
-          <button class="sub-link-btn" id="openRepairBtn" type="button">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg>
-            <span>补充 / 更换音源</span>
-          </button>
-          <a class="sub-link-btn" href="/player">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <span>网页版 LX 播放器</span>
-          </a>
-        </div>
       </section>
 
       <section class="lyrics-panel">
@@ -508,64 +422,12 @@ export function renderSharePlayerHtml(
     </div>
 
     <footer class="footer">
-      由 <a href="${escapeHtml(repoUrl)}" target="_blank" rel="noopener">声屿Music · HarmonyOS NEXT 开源音乐播放器</a> 分享 · <a href="/player">网页版 LX 播放器</a>
+      由 <a href="${escapeHtml(repoUrl)}" target="_blank" rel="noopener">声屿Music · HarmonyOS NEXT 开源音乐播放器</a> 分享 · <a href="/player">网页版播放器</a>
     </footer>
   </main>
 
-  <!-- Audio Recovery Modal -->
-  <div class="modal-bg" id="repairModal">
-    <div class="modal" role="dialog" aria-modal="true" aria-label="补充或修复音频链接">
-      <div class="modal-head">
-        <div class="modal-title">补充 / 修复音频源</div>
-        <button class="close-x" id="closeRepairBtn" type="button" aria-label="关闭">×</button>
-      </div>
-
-      <div class="rec-tabs">
-        <button class="rec-tab active" data-rt="lx" type="button">LX 音源解析</button>
-        <button class="rec-tab" data-rt="manual" type="button">手动补充直链</button>
-      </div>
-
-      <div class="rec-pane active" id="rt-lx">
-        <div class="rec-note">使用你在「网页版 LX 播放器」导入的音源（或在此直接导入 .js 链接），实时重新解析本曲音频。</div>
-        <select id="recLxSelect" class="field"></select>
-        <div style="display:flex;gap:8px;">
-          <input id="recLxUrlInput" class="field" type="url" placeholder="或直接输入 LX 音源 .js 链接导入…" style="flex:1;" />
-          <button id="recLxImportBtn" class="rec-btn secondary" type="button" style="flex:0 0 88px;">导入</button>
-        </div>
-        <select id="recLxQuality" class="field">
-          <option value="320k">音质：HQ 320k（推荐）</option>
-          <option value="flac">音质：无损 FLAC</option>
-          <option value="flac24bit">音质：Hi-Res 24bit</option>
-          <option value="128k">音质：标准 128k</option>
-        </select>
-        ${shareId ? `<label class="check-row"><input id="recLxPersist" type="checkbox" checked /><span>同步更新此分享链接，让其他人打开也能直接播放</span></label>` : ''}
-        <div class="rec-status" id="recLxStatus"></div>
-        <div class="rec-btn-row">
-          <button id="recLxRunBtn" class="rec-btn primary" type="button">解析并立即播放</button>
-        </div>
-      </div>
-
-      <div class="rec-pane" id="rt-manual">
-        <div class="rec-note">粘贴任意有效的公网音频直链（mp3 / flac / m4a 等），服务端校验为合法音频后即可播放或更新到当前分享页。</div>
-        <input id="recManualUrl" class="field" type="url" placeholder="https://example.com/song.mp3" />
-        <select id="recManualQuality" class="field">
-          <option value="">音质标签（保持原样）</option>
-          <option value="320k">320k</option>
-          <option value="FLAC">FLAC</option>
-          <option value="24bit">24bit</option>
-          <option value="128k">128k</option>
-        </select>
-        <div class="rec-status" id="recManualStatus"></div>
-        <div class="rec-btn-row">
-          <button id="recManualLocalBtn" class="rec-btn secondary" type="button">仅本地试听</button>
-          ${shareId ? `<button id="recManualSaveBtn" class="rec-btn primary" type="button">校验并更新分享页</button>` : ''}
-        </div>
-      </div>
-    </div>
-  </div>
-
   <div class="toast" id="toast"></div>
-  <audio id="audioEl" preload="metadata" playsinline webkit-playsinline="true"></audio>
+  <audio id="audioEl" preload="none" playsinline webkit-playsinline="true"></audio>
 
   <script>${LX_CLIENT_JS}</script>
   <script>
@@ -579,7 +441,6 @@ export function renderSharePlayerHtml(
     const curTime = document.getElementById('curTime');
     const durTime = document.getElementById('durTime');
     const statusNote = document.getElementById('statusNote');
-    const repairCallout = document.getElementById('repairCallout');
     const qualityBadgeEl = document.getElementById('qualityBadge');
     const coverWrap = document.getElementById('coverWrap');
     const lyricsBox = document.getElementById('lyricsBox');
@@ -598,7 +459,7 @@ export function renderSharePlayerHtml(
       toastEl.textContent = msg;
       toastEl.classList.add('show');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2400);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
     }
 
     function setPlayBtnState(state) {
@@ -757,7 +618,7 @@ export function renderSharePlayerHtml(
           album: DATA.album || '声屿Music',
           artwork: DATA.cover ? [{ src: DATA.cover, sizes: '500x500', type: 'image/jpeg' }] : []
         });
-        navigator.mediaSession.setActionHandler('play', () => audio.play().catch(() => {}));
+        navigator.mediaSession.setActionHandler('play', () => startOrResumePlayback());
         navigator.mediaSession.setActionHandler('pause', () => audio.pause());
         navigator.mediaSession.setActionHandler('seekbackward', () => {
           audio.currentTime = Math.max(0, audio.currentTime - 15);
@@ -776,45 +637,144 @@ export function renderSharePlayerHtml(
       } catch {}
     }
 
-    function applyNewAudioSource(srcUrl, qualityText) {
-      audio.src = srcUrl;
-      playBtn.disabled = false;
-      backBtn.disabled = false;
-      fwdBtn.disabled = false;
-      repairCallout.classList.remove('show');
-      if (qualityText && qualityBadgeEl) {
-        qualityBadgeEl.textContent = qualityText;
-        qualityBadgeEl.style.display = 'inline-block';
-      }
-      setupMediaSession();
-      audio.play().catch(() => {});
-    }
+    // ==================== Seamless Auto-Refresh on Play ====================
+    let refreshingAudio = false;
+    let refreshedInThisTap = false;
+    let streamBroken = !DATA.audioEndpoint;
+    let userWantsPlay = false;
 
     if (DATA.audioEndpoint) {
       audio.src = DATA.audioEndpoint;
-      setupMediaSession();
-    } else {
-      playBtn.disabled = true;
-      backBtn.disabled = true;
-      fwdBtn.disabled = true;
-      statusNote.textContent = '此分享未附带实时音频流';
-      repairCallout.classList.add('show');
+    }
+    setupMediaSession();
+
+    function pickDesiredQuality() {
+      const q = String(DATA.quality || '').toLowerCase();
+      if (q.includes('24bit') || q.includes('hi-res')) return 'flac24bit';
+      if (q.includes('flac') || q.includes('16bit') || q.includes('无损') || q === 'sq') return 'flac';
+      if (q.includes('128')) return '128k';
+      return '320k';
+    }
+
+    async function pickBestLxSource() {
+      // Prefer synced cloud KV default source (also falls back to user local sources)
+      try {
+        const syncRes = await LX.syncFromCloud({ force: false });
+        if (syncRes && syncRes.activeRecord) return syncRes.activeRecord;
+        const cloudList = syncRes && syncRes.cloud && Array.isArray(syncRes.cloud.sources) ? syncRes.cloud.sources : [];
+        if (cloudList.length > 0) {
+          const activeId = syncRes.cloud.activeSourceId || '';
+          const hit = cloudList.find((x) => x.id === activeId) || cloudList[0];
+          if (hit) return hit;
+        }
+      } catch {}
+      const localList = LX.listSources();
+      if (localList.length === 0) return null;
+      const actId = LX.getActiveId();
+      return localList.find((x) => x.id === actId) || localList[0];
+    }
+
+    async function seamlessRefreshAndPlay() {
+      if (refreshingAudio) return;
+      refreshingAudio = true;
+      refreshedInThisTap = true;
+      setPlayBtnState('loading');
+      statusNote.textContent = '正在获取音源…';
+      try {
+        const src = await pickBestLxSource();
+        if (!src) throw new Error('no_lx_source');
+
+        const st = await LX.loadScript(src);
+        if (st.state !== 'ready') throw new Error(st.message || 'init_failed');
+
+        const trackObj = {
+          id: DATA.songId || DATA.songmid || DATA.hash || DATA.copyrightId,
+          songmid: DATA.songmid || DATA.songId,
+          strMediaMid: DATA.songmid || DATA.songId,
+          albumMid: DATA.albumMid || '',
+          hash: DATA.hash || '',
+          copyrightId: DATA.copyrightId || '',
+          title: DATA.title,
+          artist: DATA.artist,
+          album: DATA.album,
+          platform: DATA.platform,
+          coverUrl: DATA.cover
+        };
+        const resolved = await LX.resolveTrackAudio(trackObj, pickDesiredQuality());
+
+        // Play immediately via signed streaming proxy (zero extra wait)
+        streamBroken = false;
+        audio.src = resolved.proxyUrl;
+        if (resolved.quality && qualityBadgeEl) {
+          qualityBadgeEl.textContent = resolved.quality;
+          qualityBadgeEl.style.display = 'inline-block';
+        }
+
+        // Silently refresh the KV share record in background so the next visitor plays directly
+        if (DATA.shareId && resolved.url) {
+          fetch('/api/share/' + encodeURIComponent(DATA.shareId) + '/audio', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ audioUrl: resolved.url, quality: resolved.quality || '' })
+          }).catch(() => {});
+        }
+
+        try {
+          await audio.play();
+          statusNote.textContent = '';
+        } catch (playErr) {
+          setPlayBtnState('paused');
+          if (playErr && playErr.name === 'NotAllowedError') {
+            statusNote.textContent = '音源已就绪，请再轻触一次播放键';
+          } else {
+            statusNote.textContent = '可点击下方前往 ' + DATA.platformName + ' 收听';
+          }
+        }
+      } catch {
+        setPlayBtnState('paused');
+        statusNote.textContent = '暂无法获取在线音频，可点击下方前往 ' + DATA.platformName + ' 收听';
+      } finally {
+        refreshingAudio = false;
+      }
+    }
+
+    async function startOrResumePlayback() {
+      if (refreshingAudio) return;
+      userWantsPlay = true;
+      refreshedInThisTap = false;
+
+      if (streamBroken || !audio.src) {
+        await seamlessRefreshAndPlay();
+        return;
+      }
+
+      setPlayBtnState('loading');
+      statusNote.textContent = '正在缓冲音频…';
+      try {
+        await audio.play();
+        statusNote.textContent = '';
+      } catch (err) {
+        if (err && err.name === 'NotAllowedError') {
+          setPlayBtnState('paused');
+          statusNote.textContent = '轻触播放键开始收听';
+          return;
+        }
+        streamBroken = true;
+        if (!refreshedInThisTap) {
+          await seamlessRefreshAndPlay();
+        } else {
+          setPlayBtnState('paused');
+          statusNote.textContent = '暂无法获取在线音频，可点击下方前往 ' + DATA.platformName + ' 收听';
+        }
+      }
     }
 
     playBtn.addEventListener('click', () => {
-      if (!audio.src) return;
+      if (refreshingAudio) return;
       if (audio.paused) {
-        setPlayBtnState('loading');
-        statusNote.textContent = '正在缓冲音频…';
-        audio.play().then(() => {
-          statusNote.textContent = '';
-          repairCallout.classList.remove('show');
-        }).catch(() => {
-          setPlayBtnState('paused');
-          statusNote.textContent = '当前音频直链可能已过期';
-          repairCallout.classList.add('show');
-        });
+        startOrResumePlayback();
       } else {
+        userWantsPlay = false;
         audio.pause();
       }
     });
@@ -832,18 +792,19 @@ export function renderSharePlayerHtml(
 
     audio.addEventListener('waiting', () => setPlayBtnState('loading'));
     audio.addEventListener('playing', () => {
+      streamBroken = false;
       setPlayBtnState('playing');
       coverWrap.classList.add('playing');
       statusNote.textContent = '';
-      repairCallout.classList.remove('show');
       if (!rafId) rafId = requestAnimationFrame(tickLoop);
     });
     audio.addEventListener('pause', () => {
-      setPlayBtnState('paused');
+      if (!refreshingAudio) setPlayBtnState('paused');
       coverWrap.classList.remove('playing');
       if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
     });
     audio.addEventListener('ended', () => {
+      userWantsPlay = false;
       setPlayBtnState('paused');
       coverWrap.classList.remove('playing');
       if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
@@ -858,10 +819,13 @@ export function renderSharePlayerHtml(
       syncLyrics(audio.currentTime, false);
     });
     audio.addEventListener('error', () => {
-      setPlayBtnState('paused');
+      streamBroken = true;
       coverWrap.classList.remove('playing');
-      statusNote.textContent = '音频直链已失效或受限';
-      repairCallout.classList.add('show');
+      if (userWantsPlay && !refreshingAudio && !refreshedInThisTap) {
+        seamlessRefreshAndPlay();
+      } else if (!refreshingAudio) {
+        setPlayBtnState('paused');
+      }
     });
 
     seekBar.addEventListener('input', () => {
@@ -907,195 +871,6 @@ export function renderSharePlayerHtml(
         showToast('已复制分享链接');
       }
     });
-
-    // ==================== Expired Share Audio Recovery Drawer ====================
-    const repairModal = document.getElementById('repairModal');
-    const recLxSelect = document.getElementById('recLxSelect');
-    const recLxUrlInput = document.getElementById('recLxUrlInput');
-    const recLxImportBtn = document.getElementById('recLxImportBtn');
-    const recLxQuality = document.getElementById('recLxQuality');
-    const recLxPersist = document.getElementById('recLxPersist');
-    const recLxStatus = document.getElementById('recLxStatus');
-    const recLxRunBtn = document.getElementById('recLxRunBtn');
-    const recManualUrl = document.getElementById('recManualUrl');
-    const recManualQuality = document.getElementById('recManualQuality');
-    const recManualStatus = document.getElementById('recManualStatus');
-    const recManualLocalBtn = document.getElementById('recManualLocalBtn');
-    const recManualSaveBtn = document.getElementById('recManualSaveBtn');
-
-    function populateLxSelect() {
-      const list = LX.listSources();
-      const activeId = LX.getActiveId();
-      recLxSelect.innerHTML = '';
-      if (list.length === 0) {
-        const opt = document.createElement('option');
-        opt.value = '';
-        opt.textContent = '（暂未导入 LX 音源，请在下方粘贴 .js 链接导入）';
-        recLxSelect.appendChild(opt);
-      } else {
-        list.forEach((src) => {
-          const opt = document.createElement('option');
-          opt.value = src.id;
-          opt.textContent = src.name + (src.version ? ' v' + src.version : '');
-          if (src.id === activeId) opt.selected = true;
-          recLxSelect.appendChild(opt);
-        });
-      }
-    }
-
-    function openRepairModal() {
-      populateLxSelect();
-      recLxStatus.textContent = '';
-      recManualStatus.textContent = '';
-      repairModal.classList.add('open');
-      // Hydrate default cloud KV sources so even first-time visitors can 1-click repair expired shares!
-      LX.syncFromCloud({ force: false }).then((r) => {
-        if (r && r.applied) {
-          populateLxSelect();
-          if (r.activeRecord) {
-            recLxSelect.value = r.activeRecord.id;
-            recLxStatus.textContent = '已自动加载站点云端默认音源「' + r.activeRecord.name + '」';
-          }
-        }
-      }).catch(() => {});
-    }
-    document.getElementById('openRepairBtn').addEventListener('click', openRepairModal);
-    document.getElementById('calloutRepairBtn').addEventListener('click', openRepairModal);
-    document.getElementById('closeRepairBtn').addEventListener('click', () => repairModal.classList.remove('open'));
-    repairModal.addEventListener('click', (ev) => { if (ev.target === repairModal) repairModal.classList.remove('open'); });
-
-    document.querySelectorAll('.rec-tab').forEach((tab) => {
-      tab.addEventListener('click', () => {
-        const key = tab.getAttribute('data-rt');
-        document.querySelectorAll('.rec-tab').forEach((t) => t.classList.toggle('active', t === tab));
-        document.querySelectorAll('.rec-pane').forEach((p) => p.classList.toggle('active', p.id === 'rt-' + key));
-      });
-    });
-
-    async function persistAudioToShare(audioUrl, quality) {
-      if (!DATA.shareId) return null;
-      const resp = await fetch('/api/share/' + encodeURIComponent(DATA.shareId) + '/audio', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ audioUrl, quality: quality || '' })
-      });
-      const json = await resp.json();
-      if (!resp.ok || !json || !json.ok) {
-        throw new Error((json && json.error) || '更新分享页音频失败');
-      }
-      return json;
-    }
-
-    recLxImportBtn.addEventListener('click', async () => {
-      const u = recLxUrlInput.value.trim();
-      if (!u) { recLxStatus.textContent = '请先输入 LX 音源 .js 链接'; return; }
-      recLxImportBtn.disabled = true;
-      recLxStatus.textContent = '正在拉取 LX 音源脚本…';
-      try {
-        const rec = await LX.importFromUrl(u);
-        recLxUrlInput.value = '';
-        populateLxSelect();
-        recLxSelect.value = rec.id;
-        recLxStatus.textContent = '已导入「' + rec.name + '」，点击下方按钮即可解析播放';
-      } catch (e) {
-        recLxStatus.textContent = (e && e.message) || '导入失败';
-      } finally {
-        recLxImportBtn.disabled = false;
-      }
-    });
-
-    recLxRunBtn.addEventListener('click', async () => {
-      const pickedId = recLxSelect.value;
-      const src = LX.listSources().find((x) => x.id === pickedId);
-      if (!src) {
-        recLxStatus.textContent = '请先导入一个有效的 LX 音源脚本';
-        return;
-      }
-      recLxRunBtn.disabled = true;
-      recLxStatus.textContent = '正在启动隔离沙箱并初始化「' + src.name + '」…';
-      try {
-        const st = await LX.loadScript(src);
-        if (st.state !== 'ready') throw new Error(st.message || '音源初始化失败');
-        recLxStatus.textContent = '正在解析「' + DATA.title + '」(' + recLxQuality.value + ')…';
-        const trackObj = {
-          id: DATA.songId || DATA.songmid || DATA.hash || DATA.copyrightId,
-          songmid: DATA.songmid || DATA.songId,
-          strMediaMid: DATA.songmid || DATA.songId,
-          albumMid: DATA.albumMid || '',
-          hash: DATA.hash || '',
-          copyrightId: DATA.copyrightId || '',
-          title: DATA.title,
-          artist: DATA.artist,
-          album: DATA.album,
-          platform: DATA.platform,
-          coverUrl: DATA.cover
-        };
-        const resolved = await LX.resolveTrackAudio(trackObj, recLxQuality.value);
-        let playUrl = resolved.proxyUrl;
-        let updatedShare = false;
-        if (DATA.shareId && recLxPersist && recLxPersist.checked) {
-          recLxStatus.textContent = '解析成功，正在同步更新分享链接音频流…';
-          try {
-            const saved = await persistAudioToShare(resolved.url, resolved.quality);
-            if (saved && saved.audioEndpoint) {
-              playUrl = saved.audioEndpoint;
-              updatedShare = true;
-            }
-          } catch (saveErr) {
-            recLxStatus.textContent = '本地可播，但更新分享页失败：' + ((saveErr && saveErr.message) || '');
-          }
-        }
-        applyNewAudioSource(playUrl, resolved.quality);
-        repairModal.classList.remove('open');
-        showToast(updatedShare ? '已解析并同步更新此分享链接！' : '已通过 LX 音源解析播放（' + resolved.quality + '）');
-      } catch (e) {
-        recLxStatus.textContent = (e && e.message) || '解析失败';
-      } finally {
-        recLxRunBtn.disabled = false;
-      }
-    });
-
-    recManualLocalBtn.addEventListener('click', async () => {
-      const u = recManualUrl.value.trim();
-      if (!/^https?:\\/\\//i.test(u)) {
-        recManualStatus.textContent = '请输入以 http:// 或 https:// 开头的音频直链';
-        return;
-      }
-      recManualLocalBtn.disabled = true;
-      recManualStatus.textContent = '正在生成安全代理播放链接…';
-      try {
-        const proxyUrl = await LX.wrapAudioUrlForPlayback(u, DATA.platform);
-        applyNewAudioSource(proxyUrl, recManualQuality.value);
-        repairModal.classList.remove('open');
-        showToast('已切换为手动补充音频');
-      } catch (e) {
-        recManualStatus.textContent = (e && e.message) || '切换失败';
-      } finally {
-        recManualLocalBtn.disabled = false;
-      }
-    });
-
-    if (recManualSaveBtn) {
-      recManualSaveBtn.addEventListener('click', async () => {
-        const u = recManualUrl.value.trim();
-        if (!/^https?:\\/\\//i.test(u)) {
-          recManualStatus.textContent = '请输入以 http:// 或 https:// 开头的音频直链';
-          return;
-        }
-        recManualSaveBtn.disabled = true;
-        recManualStatus.textContent = '服务端正在校验音频有效性并更新分享页…';
-        try {
-          const saved = await persistAudioToShare(u, recManualQuality.value);
-          applyNewAudioSource(saved.audioEndpoint, saved.quality || recManualQuality.value);
-          repairModal.classList.remove('open');
-          showToast('校验通过，已更新此分享链接的音频流！');
-        } catch (e) {
-          recManualStatus.textContent = (e && e.message) || '校验或更新失败';
-        } finally {
-          recManualSaveBtn.disabled = false;
-        }
-      });
-    }
   </script>
 </body>
 </html>`;
@@ -1139,7 +914,7 @@ export function renderLandingHtml(baseUrl: string, repoUrl: string, kvEnabled: b
   <div class="card">
     <h1>声屿Music</h1>
     <div class="tag">${kvEnabled ? '短链分享 · 网页版 LX 播放器已就绪' : '无状态分享 · 网页版 LX 播放器已就绪'}</div>
-    <p>支持在网页端导入自定义 <strong>LX Music 音源脚本</strong>，接入网易云、QQ音乐等官方实时搜索与同步歌词；同时为鸿蒙端 <strong>声屿Music</strong> 提供安全短链分享，音频失效时可一键重新解析或手动补充直链。</p>
+    <p>支持在网页端使用 <strong>LX Music 音源</strong> 与网易云、QQ音乐官方搜索在线听歌；同时为鸿蒙端 <strong>声屿Music</strong> 提供安全短链分享，音频失效时点击播放即可无感自动续链。</p>
     <p style="font-size:12px;opacity:0.78">服务地址：${escapeHtml(baseUrl)}</p>
     <div class="cta-row">
       <a class="btn primary" href="/player">进入网页版 LX 音源播放器</a>
