@@ -92,43 +92,19 @@ export function buildOfficialSongShareUrl(song: Song): string {
 
 export function buildStatelessSoundIsleShareUrl(
   song: Song,
-  coverUrl: string,
-  qualityText: string = '',
+  _coverUrl: string,
+  _qualityText: string = '',
   baseUrl: string = DEFAULT_SHARE_WEB_BASE
 ): string {
   const base = (baseUrl || DEFAULT_SHARE_WEB_BASE).trim().replace(/\/+$/, '');
   const plat = toLxPlatformId(song.source) || 'wy';
-  const id = (song.songmid || song.id || '').trim();
-  const pairs: string[] = [
-    'p=' + encodeURIComponent(plat),
-    't=' + encodeURIComponent(song.title || '')
-  ];
+  const id = plat === 'kg'
+    ? (song.hash || song.id || '').trim()
+    : (plat === 'mg' ? (song.copyrightId || song.id || '').trim() : (song.songmid || song.id || '').trim());
   if (id) {
-    pairs.push('id=' + encodeURIComponent(id));
+    return base + '/m/' + plat + '/' + encodeURIComponent(id);
   }
-  if (song.albumMid) {
-    pairs.push('amid=' + encodeURIComponent(song.albumMid));
-  }
-  if (song.hash) {
-    pairs.push('h=' + encodeURIComponent(song.hash));
-  }
-  if (song.copyrightId) {
-    pairs.push('cid=' + encodeURIComponent(song.copyrightId));
-  }
-  if (song.artist) {
-    pairs.push('a=' + encodeURIComponent(song.artist));
-  }
-  if (song.album) {
-    pairs.push('al=' + encodeURIComponent(song.album));
-  }
-  const cleanCover = resizeNeteaseCover(coverUrl || song.coverUrl || '', 500);
-  if (cleanCover) {
-    pairs.push('c=' + encodeURIComponent(cleanCover));
-  }
-  if (qualityText) {
-    pairs.push('q=' + encodeURIComponent(qualityText));
-  }
-  return base + '/play?' + pairs.join('&');
+  return base + '/';
 }
 
 export async function createSoundIsleShareLink(

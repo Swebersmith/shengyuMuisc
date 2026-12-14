@@ -2,13 +2,15 @@
  * 声屿Music — Cloudflare Workers 歌曲分享页服务
  * Domain: https://symusic.531741.xyz
  *
- * Routes:
- *   GET  /                Branded landing page
- *   GET  /api/health      Health & KV binding status
- *   POST /api/share       Create a share link (KV short link /s/:id, or stateless /play?... fallback)
- *   GET  /s/:id           Render rich interactive share player from KV record
- *   GET  /play            Render rich interactive share player from stateless query params
- *   GET  /api/audio/:id   SSRF-safe streaming audio proxy with Range & Referer support (KV records only)
+ * Security-hardened routes (zero reflected query parameters, strict CSP & official metadata verification):
+ *   GET       /                       Branded landing page
+ *   GET       /api/health             Health & KV binding status
+ *   POST      /api/share              Create a verified share short link (/s/:id via SHARE_KV, or /m/:p/:id fallback)
+ *   GET       /s/:id                  Render interactive share player from KV record
+ *   GET       /m/:platform/:id        Render verified stateless share player (zero query params)
+ *   GET       /play                   Legacy stateless route (strictly ignores untrusted text/image query params)
+ *   GET/HEAD  /api/audio/:id          SSRF-safe & MIME-verified streaming audio proxy for KV records
+ *   GET/HEAD  /api/stream/:plat/:id   SSRF-safe & MIME-verified streaming audio proxy for stateless records
  */
 
 interface SharePayload {
@@ -35,11 +37,61 @@ interface OfficialLyricBundle {
   tlyric: string;
 }
 
+interface OfficialTrackMeta {
+  title: string;
+  artist: string;
+  album: string;
+  albumMid: string;
+  coverUrl: string;
+  durationMs: number;
+  lrc: string;
+}
+
 const DEFAULT_BASE_URL = 'https://symusic.531741.xyz';
 const DEFAULT_REPO_URL = 'https://github.com/Swebersmith/shengyuMuisc';
 const SHARE_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days
 const MAX_SHARE_BODY_BYTES = 140 * 1024;
 const BASE62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+
+const ALLOWED_QUALITIES = new Set<string>([
+  '128k', '192k', '320k', 'HQ', 'SQ', 'FLAC', 'MP3', '16bit', '24bit',
+  'Hi-Res', '无损', '极高', '标准', '母带', '高解析', '常规',
+  '128 kbps', '192 kbps', '320 kbps', '标准 128k', '较高 192k', 'HQ 320k',
+  '无损 16bit', '母带 24bit'
+]);
+
+const TRUSTED_COVER_HOST_SUFFIXES = [
+  '.music.126.net',
+  '.126.net',
+  '.gtimg.cn',
+  '.qq.com',
+  '.kugou.com',
+  '.kuwo.cn',
+  '.migu.cn',
+  '.migucloud.com'
+];
+
+function htmlSecurityHeaders(cacheControl: string = 'public, max-age=120'): Record<string, string> {
+  return {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': cacheControl,
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
+    'Content-Security-Policy': [
+      "default-src 'none'",
+      "script-src 'unsafe-inline'",
+      "style-src 'unsafe-inline'",
+      "img-src 'self' data: https://*.music.126.net https://*.126.net https://y.gtimg.cn https://*.gtimg.cn https://y.qq.com https://*.qq.com https://*.kugou.com https://*.kuwo.cn https://*.migu.cn https://*.migucloud.com",
+      "media-src 'self' https: http:",
+      "connect-src 'self'",
+      "font-src 'self' data:",
+      "frame-ancestors 'none'",
+      "base-uri 'none'",
+      "form-action 'none'"
+    ].join('; ')
+  };
+}
 
 function corsHeaders(): Record<string, string> {
   return {
@@ -200,9 +252,190 @@ function safeHttps(raw: string): string {
   return isSafeExternalHttpUrl(clean) ? clean : '';
 }
 
+function isTrustedCoverUrl(raw: string): string {
+  const clean = safeHttps(raw);
+  if (!clean) return '';
+  try {
+    const host = new URL(clean).hostname.toLowerCase();
+    for (const suffix of TRUSTED_COVER_HOST_SUFFIXES) {
+      if (host === suffix.slice(1) || host.endsWith(suffix)) {
+        return clean;
+      }
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
+function isValidTrackId(platform: string, id: string): boolean {
+  const p = normalizePlatform(platform);
+  const v = (id || '').trim();
+  if (!v) return false;
+  if (p === 'wy' || p === 'kw') return /^\d{1,16}$/.test(v);
+  if (p === 'tx') return /^[A-Za-z0-9]{4,28}$/.test(v);
+  if (p === 'kg') return /^[A-Fa-f0-9]{16,64}$/.test(v);
+  if (p === 'mg') return /^[A-Za-z0-9]{4,32}$/.test(v);
+  return false;
+}
+
+function normalizeQualityBadge(raw: unknown): string {
+  const s = clampText(raw, 32);
+  return ALLOWED_QUALITIES.has(s) ? s : '';
+}
+
+function isAllowedAudioMime(contentType: string): boolean {
+  const ct = (contentType || '').split(';')[0].trim().toLowerCase();
+  if (!ct) return true;
+  if (ct.startsWith('audio/')) return true;
+  return ct === 'application/octet-stream' || ct === 'binary/octet-stream' || ct === 'video/mp4';
+}
+
 function clampText(raw: unknown, maxLen: number): string {
   if (typeof raw !== 'string') return '';
-  return raw.trim().slice(0, maxLen);
+  return raw.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, maxLen);
+}
+
+async function fetchOfficialTrackMeta(platform: string, trackId: string): Promise<OfficialTrackMeta | null> {
+  const p = normalizePlatform(platform);
+  const id = (trackId || '').trim();
+  if (!isValidTrackId(p, id)) return null;
+  try {
+    if (p === 'wy') {
+      const resp = await fetch(
+        `https://music.163.com/api/song/detail/?id=${encodeURIComponent(id)}&ids=%5B${encodeURIComponent(id)}%5D`,
+        {
+          headers: {
+            'Referer': 'https://music.163.com/',
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36'
+          }
+        }
+      );
+      if (!resp.ok) return null;
+      const j = (await resp.json()) as {
+        songs?: Array<{
+          name?: string;
+          duration?: number;
+          artists?: Array<{ name?: string }>;
+          album?: { name?: string; picUrl?: string };
+        }>;
+      };
+      const song = j?.songs?.[0];
+      if (!song?.name) return null;
+      const artist = (song.artists || []).map((a) => (a.name || '').trim()).filter(Boolean).join(' / ');
+      return {
+        title: clampText(song.name, 160),
+        artist: clampText(artist, 160),
+        album: clampText(song.album?.name || '', 160),
+        albumMid: '',
+        coverUrl: isTrustedCoverUrl(song.album?.picUrl || ''),
+        durationMs: Math.max(0, Number(song.duration || 0) || 0),
+        lrc: ''
+      };
+    }
+    if (p === 'tx') {
+      const resp = await fetch('https://u.y.qq.com/cgi-bin/musicu.fcg', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Referer': 'https://y.qq.com/',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36'
+        },
+        body: JSON.stringify({
+          comm: { ct: 24, cv: 0 },
+          songinfo: {
+            method: 'get_song_detail_yqq',
+            param: { song_type: 0, song_mid: id, song_id: 0 },
+            module: 'music.pf_song_detail_svr'
+          }
+        })
+      });
+      if (!resp.ok) return null;
+      const j = (await resp.json()) as {
+        songinfo?: {
+          data?: {
+            track_info?: {
+              name?: string;
+              interval?: number;
+              singer?: Array<{ name?: string }>;
+              album?: { name?: string; mid?: string };
+            };
+          };
+        };
+      };
+      const ti = j?.songinfo?.data?.track_info;
+      if (!ti?.name) return null;
+      const artist = (ti.singer || []).map((s) => (s.name || '').trim()).filter(Boolean).join(' / ');
+      const albumMid = clampText(ti.album?.mid || '', 64);
+      const coverUrl = albumMid
+        ? `https://y.gtimg.cn/music/photo_new/T002R500x500M000${encodeURIComponent(albumMid)}.jpg`
+        : '';
+      return {
+        title: clampText(ti.name, 160),
+        artist: clampText(artist, 160),
+        album: clampText(ti.album?.name || '', 160),
+        albumMid,
+        coverUrl: isTrustedCoverUrl(coverUrl),
+        durationMs: Math.max(0, (Number(ti.interval || 0) || 0) * 1000),
+        lrc: ''
+      };
+    }
+    if (p === 'kw') {
+      const resp = await fetch(
+        `https://m.kuwo.cn/newh5/singles/songinfoandlrc?musicId=${encodeURIComponent(id)}`,
+        { headers: { 'Referer': 'https://m.kuwo.cn/' } }
+      );
+      if (!resp.ok) return null;
+      const j = (await resp.json()) as {
+        data?: {
+          songinfo?: { songName?: string; artist?: string; album?: string; pic?: string; duration?: string };
+          lrclist?: Array<{ time?: string; lineLyric?: string }>;
+        };
+      };
+      const si = j?.data?.songinfo;
+      if (!si?.songName) return null;
+      const rows = j?.data?.lrclist ?? [];
+      const lrc = rows.length > 0
+        ? rows.map((r) => {
+          const sec = Number(r.time || 0);
+          const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+          const ss = (sec % 60).toFixed(2).padStart(5, '0');
+          return `[${mm}:${ss}]${r.lineLyric || ''}`;
+        }).join('\n').slice(0, 48000)
+        : '';
+      return {
+        title: clampText(si.songName, 160),
+        artist: clampText(si.artist || '', 160),
+        album: clampText(si.album || '', 160),
+        albumMid: '',
+        coverUrl: isTrustedCoverUrl(si.pic || ''),
+        durationMs: Math.max(0, (Number(si.duration || 0) || 0) * 1000),
+        lrc
+      };
+    }
+    if (p === 'kg') {
+      const resp = await fetch(
+        `https://m.kugou.com/app/i/getSongInfo.php?cmd=playInfo&hash=${encodeURIComponent(id)}`,
+        { headers: { 'Referer': 'https://m.kugou.com/' } }
+      );
+      if (!resp.ok) return null;
+      const j = (await resp.json()) as { songName?: string; singerName?: string; album_img?: string; timeLength?: number };
+      if (!j?.songName) return null;
+      const rawImg = (j.album_img || '').replace('{size}', '400');
+      return {
+        title: clampText(j.songName, 160),
+        artist: clampText(j.singerName || '', 160),
+        album: '',
+        albumMid: '',
+        coverUrl: isTrustedCoverUrl(rawImg),
+        durationMs: Math.max(0, (Number(j.timeLength || 0) || 0) * 1000),
+        lrc: ''
+      };
+    }
+  } catch (err) {
+    console.error(JSON.stringify({ message: 'official_meta_error', platform: p, error: String(err) }));
+  }
+  return null;
 }
 
 function escapeHtml(s: string): string {
@@ -316,18 +549,12 @@ async function resolveBackupAudioUrl(data: SharePayload, env: Env): Promise<stri
 }
 
 function buildStatelessShareUrl(baseUrl: string, data: SharePayload): string {
-  const u = new URL('/play', baseUrl);
-  u.searchParams.set('p', normalizePlatform(data.platform));
-  if (data.songmid || data.songId) u.searchParams.set('id', data.songmid || data.songId);
-  if (data.albumMid) u.searchParams.set('amid', data.albumMid);
-  if (data.hash) u.searchParams.set('h', data.hash);
-  if (data.copyrightId) u.searchParams.set('cid', data.copyrightId);
-  u.searchParams.set('t', data.title);
-  if (data.artist) u.searchParams.set('a', data.artist);
-  if (data.album) u.searchParams.set('al', data.album);
-  if (data.coverUrl) u.searchParams.set('c', data.coverUrl);
-  if (data.quality) u.searchParams.set('q', data.quality);
-  return u.toString();
+  const p = normalizePlatform(data.platform);
+  const id = (p === 'kg' ? (data.hash || data.songId) : (p === 'mg' ? (data.copyrightId || data.songId) : (data.songmid || data.songId))).trim();
+  if (isValidTrackId(p, id)) {
+    return `${baseUrl}/m/${p}/${encodeURIComponent(id)}`;
+  }
+  return baseUrl + '/';
 }
 
 function renderPlayerHtml(
@@ -339,10 +566,11 @@ function renderPlayerHtml(
   const platName = platformLabel(data.platform);
   const accent = normalizePlatform(data.platform) === 'tx' ? '#9EE8E5' : '#A9EFAD';
   const officialUrl = buildOfficialSongUrl(data);
-  const cover = safeHttps(data.coverUrl) ||
-    (normalizePlatform(data.platform) === 'tx' && data.albumMid
+  const cover = isTrustedCoverUrl(data.coverUrl) ||
+    (normalizePlatform(data.platform) === 'tx' && data.albumMid && /^[A-Za-z0-9]{6,24}$/.test(data.albumMid)
       ? `https://y.gtimg.cn/music/photo_new/T002R500x500M000${encodeURIComponent(data.albumMid)}.jpg`
       : '');
+  const qualityBadge = normalizeQualityBadge(data.quality);
   const pageTitle = `${data.title} - ${data.artist || platName} · 声屿Music`;
   const pageDesc = `${data.album ? `专辑《${data.album}》· ` : ''}来自 声屿Music（${platName}）`;
 
@@ -352,7 +580,7 @@ function renderPlayerHtml(
     album: data.album,
     platform: normalizePlatform(data.platform),
     platformName: platName,
-    quality: data.quality,
+    quality: qualityBadge,
     cover,
     audioEndpoint,
     officialUrl,
@@ -602,14 +830,16 @@ function renderPlayerHtml(
     .lrc-empty { color: var(--muted); font-size: 13px; padding: 24px 8px; text-align: center; }
 
     /* Actions */
-    .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .actions { display: flex; gap: 10px; flex-wrap: nowrap; }
     .action-btn {
-      flex: 1; min-width: 132px; text-decoration: none; cursor: pointer; border: none;
-      height: 42px; padding: 0 16px; border-radius: 999px;
-      font-size: 13px; font-weight: 700;
-      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      flex: 1 1 0; min-width: 0; text-decoration: none; cursor: pointer; border: none;
+      height: 42px; padding: 0 12px; border-radius: 999px;
+      font-size: 12.5px; font-weight: 700; white-space: nowrap;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
       transition: transform 0.15s ease, opacity 0.15s ease;
     }
+    .action-btn svg { flex-shrink: 0; }
+    .action-btn span { overflow: hidden; text-overflow: ellipsis; }
     .action-btn:active { transform: scale(0.97); opacity: 0.88; }
     .action-primary { background: var(--accent); color: var(--dark); }
     .action-secondary { background: rgba(255,255,255,0.10); color: var(--text); border: 1px solid rgba(255,255,255,0.08); }
@@ -663,7 +893,7 @@ function renderPlayerHtml(
             <div class="title">${escapeHtml(data.title)}</div>
             <div class="artist">${escapeHtml(data.artist || '未知歌手')}${data.album ? ' · ' + escapeHtml(data.album) : ''}</div>
             <div class="badges">
-              ${data.quality ? `<span class="badge accent">${escapeHtml(data.quality)}</span>` : ''}
+              ${qualityBadge ? `<span class="badge accent">${escapeHtml(qualityBadge)}</span>` : ''}
               <span class="badge">${escapeHtml(platName)}官方元数据</span>
             </div>
           </div>
@@ -700,14 +930,14 @@ function renderPlayerHtml(
         <div class="status-note" id="statusNote"></div>
 
         <div class="actions">
-          <a class="action-btn action-primary" href="${escapeHtml(officialUrl)}" target="_blank" rel="noopener">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <a class="action-btn action-primary" href="${escapeHtml(officialUrl)}" target="_blank" rel="noopener noreferrer">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
             </svg>
-            <span>在${escapeHtml(platName)}打开</span>
+            <span>打开${escapeHtml(platName)}</span>
           </a>
           <button class="action-btn action-secondary" id="copyBtn" type="button">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
             </svg>
             <span>复制链接</span>
@@ -730,7 +960,7 @@ function renderPlayerHtml(
   </main>
 
   <div class="toast" id="toast"></div>
-  <audio id="audioEl" preload="metadata" playsinline crossorigin="anonymous"></audio>
+  <audio id="audioEl" preload="metadata" playsinline webkit-playsinline="true"></audio>
 
   <script>
     const DATA = ${safeEmbedJson(clientModel)};
@@ -1119,27 +1349,45 @@ async function handleCreateShare(request: Request, env: Env): Promise<Response> 
     return jsonResponse({ ok: false, error: 'Invalid JSON body' }, 400);
   }
 
-  const title = clampText(input.title, 160);
-  if (!title) {
-    return jsonResponse({ ok: false, error: 'Missing title' }, 400);
+  const platform = normalizePlatform(clampText(input.platform, 20));
+  const songId = clampText(input.songId, 120);
+  const songmid = clampText(input.songmid, 120);
+  const hash = clampText(input.hash, 120);
+  const copyrightId = clampText(input.copyrightId, 120);
+  const canonicalId = platform === 'kg'
+    ? (hash || songId)
+    : (platform === 'mg' ? (copyrightId || songId) : (songmid || songId));
+
+  // Strictly require a real music platform track ID so this endpoint can NEVER be abused for arbitrary content hosting.
+  if (!isValidTrackId(platform, canonicalId)) {
+    return jsonResponse({ ok: false, error: 'Invalid track identifier' }, 400);
   }
+
+  // Server-side verify & overwrite title/artist/album/cover from official platform API whenever reachable.
+  const verified = await fetchOfficialTrackMeta(platform, canonicalId);
+  const fallbackTitle = clampText(input.title, 120);
+  const title = verified?.title || fallbackTitle;
+  if (!title) {
+    return jsonResponse({ ok: false, error: 'Track not found' }, 404);
+  }
+
   const rawAudio = clampText(input.audioUrl, 2000);
   const data: SharePayload = {
     title,
-    artist: clampText(input.artist, 160),
-    album: clampText(input.album, 160),
-    platform: normalizePlatform(clampText(input.platform, 20)),
-    songId: clampText(input.songId, 120),
-    songmid: clampText(input.songmid, 120),
-    albumMid: clampText(input.albumMid, 120),
-    hash: clampText(input.hash, 120),
-    copyrightId: clampText(input.copyrightId, 120),
-    coverUrl: safeHttps(clampText(input.coverUrl, 1000)),
+    artist: verified?.artist || clampText(input.artist, 120),
+    album: verified?.album || clampText(input.album, 120),
+    platform,
+    songId: platform === 'wy' || platform === 'kw' ? canonicalId : songId,
+    songmid: platform === 'tx' ? canonicalId : songmid,
+    albumMid: verified?.albumMid || clampText(input.albumMid, 64),
+    hash: platform === 'kg' ? canonicalId : hash,
+    copyrightId: platform === 'mg' ? canonicalId : copyrightId,
+    coverUrl: verified?.coverUrl || isTrustedCoverUrl(clampText(input.coverUrl, 1000)),
     audioUrl: isSafeExternalHttpUrl(rawAudio) ? rawAudio : '',
-    lrc: clampText(input.lrc, 48000),
+    lrc: verified?.lrc || clampText(input.lrc, 48000),
     tlyric: clampText(input.tlyric, 48000),
-    quality: clampText(input.quality, 40),
-    durationMs: Math.max(0, Number(input.durationMs || 0) || 0),
+    quality: normalizeQualityBadge(input.quality),
+    durationMs: verified?.durationMs || Math.max(0, Number(input.durationMs || 0) || 0),
     createdAt: Date.now()
   };
 
@@ -1149,13 +1397,73 @@ async function handleCreateShare(request: Request, env: Env): Promise<Response> 
     const id = generateShareId(8);
     await env.SHARE_KV.put('share:' + id, JSON.stringify(data), { expirationTtl: SHARE_TTL_SECONDS });
     const shareUrl = `${baseUrl}/s/${id}`;
-    console.log(JSON.stringify({ message: 'share_created', mode: 'kv', id, platform: data.platform, hasAudio: Boolean(data.audioUrl) }));
+    console.log(JSON.stringify({ message: 'share_created', mode: 'kv', id, platform: data.platform, hasAudio: Boolean(data.audioUrl), verified: Boolean(verified) }));
     return jsonResponse({ ok: true, id, shareUrl, mode: 'kv' });
   }
 
   const shareUrl = buildStatelessShareUrl(baseUrl, data);
-  console.log(JSON.stringify({ message: 'share_created', mode: 'stateless', platform: data.platform }));
+  console.log(JSON.stringify({ message: 'share_created', mode: 'stateless', platform: data.platform, verified: Boolean(verified) }));
   return jsonResponse({ ok: true, id: '', shareUrl, mode: 'stateless' });
+}
+
+async function streamAudioFromCandidates(
+  data: SharePayload,
+  request: Request,
+  env: Env
+): Promise<Response> {
+  const isHead = request.method === 'HEAD';
+  const fetchUpstream = async (targetUrl: string): Promise<Response> => {
+    const headers = new Headers();
+    headers.set('Referer', platformReferer(data.platform));
+    headers.set('User-Agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36');
+    const range = request.headers.get('range');
+    if (range) {
+      headers.set('Range', range);
+    }
+    return fetch(targetUrl, { method: isHead ? 'HEAD' : 'GET', headers, redirect: 'follow' });
+  };
+
+  const tryUrl = async (targetUrl: string): Promise<Response | null> => {
+    if (!targetUrl || !isSafeExternalHttpUrl(targetUrl)) return null;
+    try {
+      const resp = await fetchUpstream(targetUrl);
+      const ct = resp.headers.get('content-type') || '';
+      if ((resp.ok || resp.status === 206) && isAllowedAudioMime(ct)) {
+        return resp;
+      }
+      await resp.body?.cancel();
+    } catch {
+      return null;
+    }
+    return null;
+  };
+
+  let upstream = await tryUrl(data.audioUrl);
+  if (!upstream) {
+    const freshUrl = await resolveBackupAudioUrl(data, env);
+    upstream = await tryUrl(freshUrl);
+  }
+
+  if (!upstream) {
+    return new Response('Audio stream unavailable', { status: 410, headers: { 'X-Content-Type-Options': 'nosniff' } });
+  }
+
+  const outHeaders = new Headers();
+  const upstreamCt = (upstream.headers.get('content-type') || '').trim();
+  outHeaders.set('Content-Type', upstreamCt && upstreamCt !== 'application/octet-stream' ? upstreamCt : 'audio/mpeg');
+  const cl = upstream.headers.get('content-length');
+  if (cl) outHeaders.set('Content-Length', cl);
+  const cr = upstream.headers.get('content-range');
+  if (cr) outHeaders.set('Content-Range', cr);
+  outHeaders.set('Accept-Ranges', upstream.headers.get('accept-ranges') || 'bytes');
+  outHeaders.set('Cache-Control', 'public, max-age=300');
+  outHeaders.set('Access-Control-Allow-Origin', '*');
+  outHeaders.set('X-Content-Type-Options', 'nosniff');
+
+  return new Response(isHead ? null : upstream.body, {
+    status: upstream.status,
+    headers: outHeaders
+  });
 }
 
 async function handleAudioProxy(id: string, request: Request, env: Env): Promise<Response> {
@@ -1166,65 +1474,60 @@ async function handleAudioProxy(id: string, request: Request, env: Env): Promise
   if (!data) {
     return new Response('Share expired', { status: 404 });
   }
+  return streamAudioFromCandidates(data, request, env);
+}
 
-  const fetchUpstream = async (targetUrl: string): Promise<Response> => {
-    const headers = new Headers();
-    headers.set('Referer', platformReferer(data.platform));
-    headers.set('User-Agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36');
-    const range = request.headers.get('range');
-    if (range) {
-      headers.set('Range', range);
-    }
-    return fetch(targetUrl, { headers, redirect: 'follow' });
+async function renderVerifiedStatelessPage(
+  platform: string,
+  trackId: string,
+  baseUrl: string,
+  repoUrl: string,
+  env: Env
+): Promise<Response> {
+  const p = normalizePlatform(platform);
+  const id = (trackId || '').trim();
+  if (!isValidTrackId(p, id)) {
+    return new Response('曲目链接无效', {
+      status: 404,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' }
+    });
+  }
+  const meta = await fetchOfficialTrackMeta(p, id);
+  if (!meta) {
+    return new Response('未找到该官方曲目信息，请稍后重试', {
+      status: 404,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' }
+    });
+  }
+  const data: SharePayload = {
+    title: meta.title,
+    artist: meta.artist,
+    album: meta.album,
+    platform: p,
+    songId: id,
+    songmid: p === 'tx' ? id : '',
+    albumMid: meta.albumMid,
+    hash: p === 'kg' ? id : '',
+    copyrightId: p === 'mg' ? id : '',
+    coverUrl: meta.coverUrl,
+    audioUrl: '',
+    lrc: meta.lrc,
+    tlyric: '',
+    quality: '',
+    durationMs: meta.durationMs,
+    createdAt: Date.now()
   };
-
-  let upstream: Response | null = null;
-  if (data.audioUrl && isSafeExternalHttpUrl(data.audioUrl)) {
-    try {
-      const first = await fetchUpstream(data.audioUrl);
-      if (first.ok || first.status === 206) {
-        upstream = first;
-      } else {
-        await first.body?.cancel();
-      }
-    } catch {
-      upstream = null;
-    }
+  if (!data.lrc) {
+    const fetched = await fetchOfficialLyricsFallback(data);
+    data.lrc = fetched.lrc;
+    data.tlyric = fetched.tlyric;
   }
-
-  if (!upstream) {
-    const freshUrl = await resolveBackupAudioUrl(data, env);
-    if (freshUrl) {
-      try {
-        const second = await fetchUpstream(freshUrl);
-        if (second.ok || second.status === 206) {
-          upstream = second;
-        } else {
-          await second.body?.cancel();
-        }
-      } catch {
-        upstream = null;
-      }
-    }
-  }
-
-  if (!upstream || !upstream.body) {
-    return new Response('Audio stream unavailable', { status: 410 });
-  }
-
-  const outHeaders = new Headers();
-  outHeaders.set('Content-Type', upstream.headers.get('content-type') || 'audio/mpeg');
-  const cl = upstream.headers.get('content-length');
-  if (cl) outHeaders.set('Content-Length', cl);
-  const cr = upstream.headers.get('content-range');
-  if (cr) outHeaders.set('Content-Range', cr);
-  outHeaders.set('Accept-Ranges', upstream.headers.get('accept-ranges') || 'bytes');
-  outHeaders.set('Cache-Control', 'public, max-age=300');
-  outHeaders.set('Access-Control-Allow-Origin', '*');
-
-  return new Response(upstream.body, {
-    status: upstream.status,
-    headers: outHeaders
+  const canonicalUrl = `${baseUrl}/m/${p}/${encodeURIComponent(id)}`;
+  const audioEndpoint = env.BACKUP_AUDIO_API ? `${baseUrl}/api/stream/${p}/${encodeURIComponent(id)}` : '';
+  const html = renderPlayerHtml(data, canonicalUrl, audioEndpoint, repoUrl);
+  return new Response(html, {
+    status: 200,
+    headers: htmlSecurityHeaders('public, max-age=180')
   });
 }
 
@@ -1243,7 +1546,8 @@ export default {
         ok: true,
         service: 'shengyu-music-share',
         domain: baseUrl,
-        kvEnabled: Boolean(env.SHARE_KV)
+        kvEnabled: Boolean(env.SHARE_KV),
+        backupAudioEnabled: Boolean(env.BACKUP_AUDIO_API)
       });
     }
 
@@ -1251,19 +1555,52 @@ export default {
       return handleCreateShare(request, env);
     }
 
-    if (url.pathname.startsWith('/api/audio/') && request.method === 'GET') {
+    if (url.pathname.startsWith('/api/audio/') && (request.method === 'GET' || request.method === 'HEAD')) {
       const id = url.pathname.slice('/api/audio/'.length).trim();
       return handleAudioProxy(id, request, env);
+    }
+
+    if (url.pathname.startsWith('/api/stream/') && (request.method === 'GET' || request.method === 'HEAD')) {
+      const parts = url.pathname.slice('/api/stream/'.length).split('/').filter(Boolean);
+      if (parts.length !== 2 || !isValidTrackId(parts[0], decodeURIComponent(parts[1]))) {
+        return new Response('Not found', { status: 404 });
+      }
+      const plat = normalizePlatform(parts[0]);
+      const id = decodeURIComponent(parts[1]).trim();
+      const stub: SharePayload = {
+        title: '',
+        artist: '',
+        album: '',
+        platform: plat,
+        songId: id,
+        songmid: plat === 'tx' ? id : '',
+        albumMid: '',
+        hash: plat === 'kg' ? id : '',
+        copyrightId: plat === 'mg' ? id : '',
+        coverUrl: '',
+        audioUrl: '',
+        lrc: '',
+        quality: '',
+        durationMs: 0,
+        createdAt: Date.now()
+      };
+      return streamAudioFromCandidates(stub, request, env);
     }
 
     if (url.pathname.startsWith('/s/') && request.method === 'GET') {
       const id = url.pathname.slice('/s/'.length).trim();
       if (!env.SHARE_KV || !/^[A-Za-z0-9]{6,16}$/.test(id)) {
-        return new Response('分享链接无效或已过期', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+        return new Response('分享链接无效或已过期', {
+          status: 404,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' }
+        });
       }
       const data = (await env.SHARE_KV.get('share:' + id, 'json')) as SharePayload | null;
       if (!data) {
-        return new Response('该歌曲分享已过期（保留 30 天）', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+        return new Response('该歌曲分享已过期（保留 30 天）', {
+          status: 404,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' }
+        });
       }
       if (!data.lrc) {
         const fetched = await fetchOfficialLyricsFallback(data);
@@ -1274,57 +1611,36 @@ export default {
       const html = renderPlayerHtml(data, `${baseUrl}/s/${id}`, audioEndpoint, repoUrl);
       return new Response(html, {
         status: 200,
-        headers: {
-          'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'public, max-age=120'
-        }
+        headers: htmlSecurityHeaders('public, max-age=120')
       });
     }
 
-    if (url.pathname === '/play' && request.method === 'GET') {
-      const title = clampText(url.searchParams.get('t') || '', 160);
-      if (!title) {
+    // Clean zero-query stateless route: /m/:platform/:id
+    if (url.pathname.startsWith('/m/') && request.method === 'GET') {
+      const parts = url.pathname.slice('/m/'.length).split('/').filter(Boolean);
+      if (parts.length !== 2) {
         return Response.redirect(baseUrl + '/', 302);
       }
-      const data: SharePayload = {
-        title,
-        artist: clampText(url.searchParams.get('a') || '', 160),
-        album: clampText(url.searchParams.get('al') || '', 160),
-        platform: normalizePlatform(url.searchParams.get('p') || 'wy'),
-        songId: clampText(url.searchParams.get('id') || '', 120),
-        songmid: clampText(url.searchParams.get('id') || '', 120),
-        albumMid: clampText(url.searchParams.get('amid') || '', 120),
-        hash: clampText(url.searchParams.get('h') || '', 120),
-        copyrightId: clampText(url.searchParams.get('cid') || '', 120),
-        coverUrl: safeHttps(url.searchParams.get('c') || ''),
-        audioUrl: '',
-        lrc: '',
-        tlyric: '',
-        quality: clampText(url.searchParams.get('q') || '', 40),
-        durationMs: 0,
-        createdAt: Date.now()
-      };
-      const fetched = await fetchOfficialLyricsFallback(data);
-      data.lrc = fetched.lrc;
-      data.tlyric = fetched.tlyric;
-      const audioEndpoint = await resolveBackupAudioUrl(data, env);
-      const html = renderPlayerHtml(data, url.toString(), audioEndpoint, repoUrl);
-      return new Response(html, {
-        status: 200,
-        headers: {
-          'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'public, max-age=120'
-        }
-      });
+      return renderVerifiedStatelessPage(parts[0], decodeURIComponent(parts[1]), baseUrl, repoUrl, env);
+    }
+
+    // Legacy /play route: STRICTLY ignores all untrusted text/image query params (t, a, al, c, q) — only accepts official p + id!
+    if (url.pathname === '/play' && request.method === 'GET') {
+      const plat = normalizePlatform(url.searchParams.get('p') || 'wy');
+      const id = (url.searchParams.get('id') || url.searchParams.get('h') || url.searchParams.get('cid') || '').trim();
+      if (!isValidTrackId(plat, id)) {
+        return Response.redirect(baseUrl + '/', 302);
+      }
+      return renderVerifiedStatelessPage(plat, id, baseUrl, repoUrl, env);
     }
 
     if (url.pathname === '/' || url.pathname === '') {
       return new Response(renderLandingHtml(baseUrl, repoUrl, Boolean(env.SHARE_KV)), {
         status: 200,
-        headers: { 'Content-Type': 'text/html; charset=utf-8' }
+        headers: htmlSecurityHeaders('public, max-age=300')
       });
     }
 
-    return new Response('Not Found', { status: 404 });
+    return new Response('Not Found', { status: 404, headers: { 'X-Content-Type-Options': 'nosniff' } });
   }
 } satisfies ExportedHandler<Env>;
