@@ -1,0 +1,37 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "shengyu-music-share",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "routes": [
+    {
+      "pattern": "symusic.531741.xyz",
+      "custom_domain": true
+    }
+  ],
+  "vars": {
+    "SHARE_BASE_URL": "https://symusic.531741.xyz",
+    "REPO_URL": "https://github.com/Swebersmith/shengyuMuisc"
+  },
+  // 推荐：运行 `npx wrangler kv namespace create SHARE_KV` 后取消下方注释并填入生成的 id，
+  // 即可启用 /s/<8位短码> 极简短链与防盗链音频流代理。
+  // 未绑定 KV 时 Worker 也会自动降级为无状态 /play 链接，开箱即用。
+  // "kv_namespaces": [
+  //   {
+  //     "binding": "SHARE_KV",
+  //     "id": "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+  //   }
+  // ],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.05
+    }
+  }
+}

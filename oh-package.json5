@@ -1,0 +1,7 @@
+{
+  "modelVersion": "6.0.0",
+  "name": "sound-isle",
+  "version": "1.2.0",
+  "description": "声屿Music · HarmonyOS 在线音乐播放器",
+  "dependencies": {}
+}

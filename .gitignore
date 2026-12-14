@@ -1,0 +1,37 @@
+# HarmonyOS / DevEco Studio build & tooling
+.hvigor/
+.idea/
+.preview/
+oh_modules/
+build/
+entry/build/
+dist/
+local.properties
+
+# Compiled packages (never commit HAP / APP artifacts)
+*.hap
+*.app
+*.hsp
+*.har
+
+# Signing keys, certificates, profiles & local release signing script
+*.p12
+*.p7b
+*.cer
+*.csr
+*.jks
+*.keystore
+password.txt
+build-release.ps1
+
+# Cloudflare Worker local dependencies & secrets
+node_modules/
+cloudflare-share-worker/node_modules/
+cloudflare-share-worker/.wrangler/
+.dev.vars
+.env
+.env.*
+
+# OS / Editor files
+.DS_Store
+Thumbs.db

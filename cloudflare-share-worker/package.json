@@ -1,0 +1,17 @@
+{
+  "name": "shengyu-music-share",
+  "version": "1.4.0",
+  "private": true,
+  "description": "声屿Music Cloudflare Workers 歌曲分享页服务（封面、实时同步歌词、防盗链音频流代理）",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "types": "wrangler types",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250401.0",
+    "typescript": "^5.8.0",
+    "wrangler": "^4.0.0"
+  }
+}
